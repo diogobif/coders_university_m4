@@ -1,7 +1,15 @@
-import { Module } from "@nestjs/common";
-import { HelloController } from "./modules/hello/interface/hello.controller";
+import { type DynamicModule, Module } from "@nestjs/common";
+import { AuthModule } from "./modules/auth/auth.module";
+import { HealthController } from "./modules/health/interface/health.controller";
+import { SharedModule, type SharedModuleOptions } from "./modules/shared/shared.module";
 
-@Module({
-  controllers: [HelloController],
-})
-export class AppModule {}
+@Module({})
+export class AppModule {
+  static forRoot(options: SharedModuleOptions): DynamicModule {
+    return {
+      module: AppModule,
+      imports: [SharedModule.forRoot(options), AuthModule],
+      controllers: [HealthController],
+    };
+  }
+}

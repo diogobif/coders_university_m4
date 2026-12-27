@@ -1,4 +1,6 @@
-export function App() {
+import { Outlet } from "@tanstack/react-router";
+
+export function Layout() {
   return (
     <>
       <a
@@ -9,11 +11,10 @@ export function App() {
       </a>
       <main
         id="main-content"
-        className="flex min-h-dvh items-center justify-center overflow-x-hidden px-6 py-12"
+        tabIndex={-1}
+        className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-6 py-12 outline-none"
       >
-        <h1 className="text-balance text-center text-5xl font-semibold tracking-tight sm:text-6xl md:text-7xl">
-          Hello World
-        </h1>
+        <Outlet />
       </main>
     </>
   );

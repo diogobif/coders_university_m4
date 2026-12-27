@@ -1,0 +1,13 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1798398929149,
+      "tag": "20261227191529_create_accounts",
+      "breakpoints": true
+    }
+  ]
+}

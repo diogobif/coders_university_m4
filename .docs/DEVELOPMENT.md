@@ -19,6 +19,30 @@ These rules apply to every code change.
   - **interface/** — HTTP controllers/handlers, DTOs, transport mapping.
 - Put cross-cutting reusable code in a **shared** module (e.g., `src/modules/shared`).
 
+## Language & URLs
+
+- Pages, endpoints, error messages, and emails are written in **en-US**.
+- **Public authentication pages:** `/auth/*`, such as `/auth/sign-up`.
+- **Private pages:** `/app/*`.
+- **API endpoints:** `/api/v1/*`. **Authentication endpoints:** `/api/v1/auth/*`.
+- Name paths in lowercase kebab-case.
+
+## API Errors
+
+Every error from an API endpoint has the same shape. `fields` is present only for validation errors:
+
+```json
+{ "code": "validation_failed", "message": "...", "fields": { "email": "..." } }
+```
+
+Messages can be shown to users. Never log or return passwords, tokens, keys, or email addresses.
+
+## Database Changes
+
+1. Edit `apps/api/src/modules/shared/database/schema.ts`.
+2. Run `bun run db:generate -- --name <description>` and review the SQL in `supabase/migrations/`.
+3. Run `bun run db:migrate` to apply it to local Supabase. Commit the SQL and the `meta/` files.
+
 ## Engineering Practices
 
 - **TDD mindset:** add or update unit/integration/E2E tests to cover changed behavior.

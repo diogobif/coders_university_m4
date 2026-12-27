@@ -43,7 +43,7 @@ Source: User request on 2026-12-27, split with `/breakdown-specs` and approved a
 - **Data API:** Supabase can expose tables in the `public` schema through its own HTTP API, so account tables must be blocked from it.
 - **bcrypt:** it only uses the first 72 bytes of a password. Accented letters and emoji take more than one byte.
 - **UI:** `.docs/DESIGN.md` (light theme only) and `.docs/DESIGN_SYSTEM.md` (shadcn/ui). `apps/app/src/styles.css` has no tokens yet for inputs and error states.
-- **Local tools:** Docker is running on the development machine, but the Supabase CLI is not installed, and `supabase start` has not been run in this repository yet.
+- **Local tools:** Docker is running on the development machine, and the Supabase CLI is a development dependency.
 
 ## Business necessity
 
@@ -53,41 +53,41 @@ Agents and connected data sources (`.docs/BUSINESS.md`) must belong to someone. 
 
 Sign-up:
 
-- [ ] `/auth/sign-up` can be opened without a session and shows the five fields, each with a visible label.
-- [ ] Submitting valid data saves an unconfirmed account with the first name, last name, and email, and creates no session. The form is replaced by a "Check your email" message showing the address the user typed.
-- [ ] The confirmation email is in en-US, links to `/auth/confirm-account` on the web app with a token, says that the link expires in 1 hour, and says to ignore the email if the reader did not sign up.
-- [ ] The form and the API both reject a missing first or last name, one longer than 100 characters, an invalid email, a password with fewer than 8 characters, more than 72 bytes, no letter, or no number, and a repeat password that does not match. The form shows each error next to its field.
+- [x] `/auth/sign-up` can be opened without a session and shows the five fields, each with a visible label.
+- [x] Submitting valid data saves an unconfirmed account with the first name, last name, and email, and creates no session. The form is replaced by a "Check your email" message showing the address the user typed.
+- [x] The confirmation email is in en-US, links to `/auth/confirm-account` on the web app with a token, says that the link expires in 1 hour, and says to ignore the email if the reader did not sign up.
+- [x] The form and the API both reject a missing first or last name, one longer than 100 characters, an invalid email, a password with fewer than 8 characters, more than 72 bytes, no letter, or no number, and a repeat password that does not match. The form shows each error next to its field.
 
 Existing accounts:
 
-- [ ] Emails that differ only in letter case or surrounding spaces belong to the same account. The database itself prevents two accounts with the same email, including when two sign-ups arrive at the same time.
-- [ ] Signing up with the email of a confirmed account returns the same status, body, and page message as a new sign-up, changes nothing in the account, and sends its owner an email saying that they already have an account.
-- [ ] Signing up with the email of an unconfirmed account replaces its name and password, sends a new link, and makes the old token invalid. The replacement happens completely or not at all.
-- [ ] The response time does not clearly reveal whether the email has an account: the password is hashed and an email is sent in every case.
+- [x] Emails that differ only in letter case or surrounding spaces belong to the same account. The database itself prevents two accounts with the same email, including when two sign-ups arrive at the same time.
+- [x] Signing up with the email of a confirmed account returns the same status, body, and page message as a new sign-up, changes nothing in the account, and sends its owner an email saying that they already have an account.
+- [x] Signing up with the email of an unconfirmed account replaces its name and password, sends a new link, and makes the old token invalid. The replacement happens completely or not at all.
+- [x] The response time does not clearly reveal whether the email has an account: the password is hashed and an email is sent in every case.
 
 Limits and failures:
 
-- [ ] The fourth sign-up for one email, or the eleventh from one IP address, within an hour returns 429, sends no email, and shows "Too many attempts. Try again later." Attempts count whether or not the account exists. Attempts rejected by validation do not count.
-- [ ] If the email cannot be sent, the user sees an error and can submit again. The unconfirmed account stays, and the failed attempt does not count toward the limit.
-- [ ] If the API cannot be reached, the form shows an error and keeps the names and email.
+- [x] The fourth sign-up for one email, or the eleventh from one IP address, within an hour returns 429, sends no email, and shows "Too many attempts. Try again later." Attempts count whether or not the account exists. Attempts rejected by validation do not count.
+- [x] If the email cannot be sent, the user sees an error and can submit again. The unconfirmed account stays, and the failed attempt does not count toward the limit.
+- [x] If the API cannot be reached, the form shows an error and keeps the names and email.
 
 Security and configuration:
 
-- [ ] The database stores passwords only as bcrypt hashes and email tokens only as hashes. Passwords, tokens, and keys never appear in logs, responses, or the web app's build.
-- [ ] Account tables cannot be read or changed through Supabase's data API, and Supabase Auth is turned off in `supabase/config.jsonc`.
-- [ ] Outside production, emails go to the Mailtrap Sandbox. In production, they go to Resend. The sign-up code does not reference either provider.
-- [ ] The API refuses to start when a required environment variable is missing, and names the variable.
+- [x] The database stores passwords only as bcrypt hashes and email tokens only as hashes. Passwords, tokens, and keys never appear in logs, responses, or the web app's build.
+- [x] Account tables cannot be read or changed through Supabase's data API, and Supabase Auth is turned off in `supabase/config.jsonc`.
+- [x] Outside production, emails go to the Mailtrap Sandbox. In production, they go to Resend. The sign-up code does not reference either provider.
+- [x] The API refuses to start when a required environment variable is missing, and names the variable.
 
 Routing and documentation:
 
-- [ ] Every API endpoint is under `/api/v1`, and authentication endpoints are under `/api/v1/auth`. `GET /api/v1/health` returns 200, and the Hello World endpoint is gone.
-- [ ] `/` redirects to `/auth/sign-up`. An unknown address shows a "Page not found" page, including `/auth/confirm-account` until `005-confirm-account` is implemented.
-- [ ] `.docs/DEVELOPMENT.md` states that pages, endpoints, and emails are in en-US, and documents the URL conventions. `.docs/ARCHITECTURE.md` describes our own authentication, Drizzle, and the email providers, and no longer lists Supabase Auth or `@supabase/supabase-js`.
+- [x] Every API endpoint is under `/api/v1`, and authentication endpoints are under `/api/v1/auth`. `GET /api/v1/health` returns 200, and the Hello World endpoint is gone.
+- [x] `/` redirects to `/auth/sign-up`. An unknown address shows a "Page not found" page, including `/auth/confirm-account` until `005-confirm-account` is implemented.
+- [x] `.docs/DEVELOPMENT.md` states that pages, endpoints, and emails are in en-US, and documents the URL conventions. `.docs/ARCHITECTURE.md` describes our own authentication, Drizzle, and the email providers, and no longer lists Supabase Auth or `@supabase/supabase-js`.
 
 Quality:
 
-- [ ] The page works with the keyboard alone, with password managers, and on mobile, tablet, and desktop widths. Screen readers announce errors and the success message.
-- [ ] `bun run test` and `bun run test:e2e` pass without Docker, Supabase, Mailtrap, or an internet connection, and the other checks in `.docs/QA.md` pass.
+- [x] The page works with the keyboard alone, with password managers, and on mobile, tablet, and desktop widths. Screen readers announce errors and the success message.
+- [x] `bun run test` and `bun run test:e2e` pass without Docker, Supabase, Mailtrap, or an internet connection, and the other checks in `.docs/QA.md` pass.
 - [ ] The finished flow is run once against local Supabase, including two simultaneous sign-ups with the same email, and one email is confirmed by hand in the Mailtrap Sandbox.
 
 ## What to do
@@ -128,5 +128,5 @@ A visitor can create an account and receives a confirmation email. To verify by 
 - **Decision:** Automated tests use PGlite with the real migrations. — *Rationale:* tests run real queries without Docker. ; *Impact:* PGlite handles one connection at a time, so simultaneous sign-ups are checked once against local Supabase.
 - **Decision:** Remove Hello World, redirect `/` to `/auth/sign-up`, and add `GET /api/v1/health`. — *Rationale:* follows the URL conventions. ; *Impact:* `005-confirm-account` changes the redirect to `/app`.
 - **Decision:** Remove `@supabase/supabase-js`. — *Rationale:* nothing uses it. ; *Impact:* a later spec adds it back if it needs file storage.
-- **Open question:** Which routing library does `apps/app` use? — *Owner:* implementer, proposed in the plan.
-- **Open question:** How is the Supabase CLI installed: on each machine or as a development dependency? — *Owner:* implementer, proposed in the plan.
+- **Decision:** `apps/app` uses TanStack Router. — *Rationale:* chosen by the user while planning; it checks links and URL parameters with TypeScript. ; *Impact:* every later page adds its route in `apps/app/src/router.tsx`.
+- **Open questions:** None.

@@ -4,8 +4,8 @@ TypeScript monorepo managed with Bun workspaces and Turborepo for a platform of 
 
 ## Apps and Packages
 
-- `apps/api` — Nest.js API (`api`, port 4000); `GET /` returns `{"message":"Hello World"}`.
-- `apps/app` — React + Vite web app (`app`, port 5173); `/` renders a "Hello World" heading, with Tailwind CSS v4 and shadcn/ui initialized.
+- `apps/api` — Nest.js API (`api`, port 4000); all endpoints are under `/api/v1`. Copy `apps/api/.env.example` to `apps/api/.env` before starting it.
+- `apps/app` — React + Vite web app (`app`, port 5173); forwards `/api` to the API.
 - `@repo/typescript-config` — shared TypeScript configs.
 
 ## Tooling
@@ -29,9 +29,9 @@ bun run build         # build all apps
 bun run dev           # start dev tasks
 bun run infra:up      # start local Grafana LGTM stack (docker compose)
 bun run infra:down    # stop local Grafana LGTM stack
-supabase start        # start local Supabase
+bunx supabase start   # start local Supabase
 bun run db:migrate    # apply local Supabase migrations
-supabase stop         # stop local Supabase
+bunx supabase stop    # stop local Supabase
 ```
 
 See `.docs/ARCHITECTURE.md` and `.docs/QA.md` for full details.
