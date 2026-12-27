@@ -47,7 +47,7 @@ Branches:
 
 Commits:
 
-- [x] Every message passes commitlint and ends with a `Co-Authored-By:` trailer naming the Claude model that did the work and `<noreply@anthropic.com>`.
+- [x] Every message passes commitlint and ends with a plain-text line naming the Claude model that did the work, with no `Co-Authored-By:` trailer or email address.
 - [x] A finished spec produces one commit containing its code, tests, docs, spec, plan, and ADR. Clearly unrelated changes are proposed as separate commits.
 - [x] Files that appear to contain secrets and generated files are not committed, and are listed for the user.
 
@@ -94,7 +94,7 @@ Finishing a spec ends with one approval, after which its changes are committed o
 - **Decision:** Name branches `<type>/<spec-name>`, or `<type>/<short-description>` without a spec. — *Rationale:* uses the same types as commit messages. ; *Impact:* branches can be matched to specs by name.
 - **Decision:** Ask for approval once, before any change. — *Rationale:* a push cannot be cleanly undone. ; *Impact:* nothing is fully automatic; one reply per run.
 - **Decision:** Split only clearly unrelated changes, by whole file. — *Rationale:* a commit should describe and undo one piece of work. ; *Impact:* a file with mixed changes goes into the commit it fits best.
-- **Decision:** Name the Claude model in the co-author trailer. — *Rationale:* meets the co-author requirement and records which model did the work. ; *Impact:* e.g., `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`.
+- **Decision (revised by the user after the first merge):** Credit the Claude model in a plain-text line instead of a `Co-Authored-By:` trailer. — *Rationale:* GitHub shows the trailer as a second author, and the user must be the only one. ; *Impact:* e.g., `Co-authored with Claude Opus 5.6`. Commits made before this change still have the trailer.
 - **Decision:** Hold back suspected secrets and generated files. — *Rationale:* a pushed secret must be treated as leaked. ; *Impact:* the user is told which files were left out.
 - **Decision:** Offer a local commit only when there is no remote. — *Rationale:* the work is still saved in git. ; *Impact:* the command never reports a push that did not happen.
 - **Decision:** Rely on the existing hooks for checks. — *Rationale:* `implement-me` has already run the full checks, and the hooks cover lint, format, types, and tests. ; *Impact:* a standalone run does not include E2E tests or the build.

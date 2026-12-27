@@ -11,7 +11,7 @@ Work is delivered spec by spec, but nothing defined when it is committed or wher
 - The `commit-and-push` skill commits and pushes finished work. `implement-me` runs it after validation passes and the delivery report is shown.
 - Each spec gets its own branch, `<type>/<spec-name>`. Agents never commit to or push `main`; the user merges.
 - The user approves the branch, files, and messages once, before anything changes.
-- Commits name the Claude model that did the work in a `Co-Authored-By:` trailer.
+- Commits name the Claude model that did the work in a plain-text line, such as `Co-authored with Claude Opus 5.6`. `Co-Authored-By:` trailers are not used, because GitHub shows them as a second author and the user must be the only one.
 - Skipping hooks, amending, rebasing, and force-pushing are not allowed. Suspected secrets and generated files are held back.
 
 ## Consequences

@@ -24,7 +24,7 @@ This file is the entry point for coding agents working in this repository. Read 
 - `refine-spec` — sharpens an existing spec in `.specs/` through a focused interview and a template-compliant rewrite. Use before planning or implementing.
 - `feature-concept` — deep interview that resolves ambiguity and writes `./.plans/[spec-file-name]-plan.md`. Use before planning or implementing any feature.
 - `implement-me` — executes a named spec end to end: reads this guide, runs `feature-concept`, implements in vertical slices, validates, reports, and runs `commit-and-push`.
-- `commit-and-push` — reviews pending changes, proposes a branch and Conventional Commits messages co-authored by Claude, then commits and pushes after one approval. Runs at the end of every spec, or on request.
+- `commit-and-push` — reviews pending changes, proposes a branch and Conventional Commits messages that credit Claude in plain text, then commits and pushes after one approval. Runs at the end of every spec, or on request.
 
 ## Project Snapshot
 

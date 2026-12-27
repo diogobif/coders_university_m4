@@ -1,6 +1,6 @@
 ---
 name: commit-and-push
-description: Review all pending git changes, propose a branch and Conventional Commits messages co-authored by Claude, then commit and push after one approval. Use when the user asks to commit, push, or save finished work, and as the last step of implement-me.
+description: Review all pending git changes, propose a branch and Conventional Commits messages that credit Claude in plain text, then commit and push after one approval. Use when the user asks to commit, push, or save finished work, and as the last step of implement-me.
 ---
 
 # Commit and Push
@@ -58,10 +58,10 @@ When unsure, hold the file back and ask.
 - Split only when changes clearly belong to separate pieces of work. Split by whole file; a file with mixed changes goes into the commit it fits best. Order the commits so that each one builds on the previous.
 - Follow the commit rules in `.docs/RULES.md`: `type(optional-scope): description`, with a header of at most 100 characters. Describe what changed, in the imperative and starting in lowercase, without a final period.
 - Add a short body when the header does not explain why the change was made.
-- End every message with a blank line and a trailer naming the Claude model that did the work:
+- End every message with a blank line and a plain-text line naming the Claude model that did the work. Never use a `Co-Authored-By:` trailer or an email address, because GitHub turns those into a second commit author. The user must be the only author:
 
 ```text
-Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Co-authored with Claude Opus 5.6
 ```
 
 ## 5. Ask once
