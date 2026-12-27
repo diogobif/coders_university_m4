@@ -1,0 +1,5 @@
+interface:
+  display_name: "Implement Me"
+  short_description: "Clarify, plan, and implement a named spec"
+policy:
+  allow_implicit_invocation: true

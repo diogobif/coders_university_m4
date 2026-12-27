@@ -1,0 +1,5 @@
+interface:
+  display_name: "Feature Concept"
+  short_description: "Interview and convert a spec into an executable plan"
+policy:
+  allow_implicit_invocation: true

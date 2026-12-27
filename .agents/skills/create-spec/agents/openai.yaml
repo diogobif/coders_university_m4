@@ -1,0 +1,5 @@
+interface:
+  display_name: "Create Spec"
+  short_description: "Create a refined spec in .specs/ from a prompt"
+policy:
+  allow_implicit_invocation: true

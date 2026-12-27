@@ -1,0 +1,9 @@
+{
+  "extends": "@repo/typescript-config/node",
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": ".",
+    "noEmit": true
+  },
+  "include": ["src/**/*.ts", "e2e/**/*.ts", "vitest.config.mts", "vitest.e2e.config.mts"]
+}

@@ -1,0 +1,16 @@
+pre-commit:
+  parallel: false
+  commands:
+    lint-staged:
+      run: bunx lint-staged
+
+pre-push:
+  parallel: false
+  commands:
+    verify:
+      run: bun run types:check && bun run test
+
+commit-msg:
+  commands:
+    commitlint:
+      run: bunx --no-install commitlint --edit {1}

@@ -1,0 +1,36 @@
+# Development Guidelines
+
+These rules apply to every code change.
+
+## Core Principles
+
+- **DRY (Don't Repeat Yourself):** avoid duplicating logic; extract shared abstractions when repetition is real.
+- **WET (Write Everything Twice):** do not abstract prematurely; wait for a clear second use case when appropriate.
+- **Clean Code:** prefer readable, explicit, and maintainable implementations.
+- **SOLID:** apply SOLID principles where they improve design clarity and testability.
+
+## Architecture & Structure
+
+- Use **vertical slices** by domain (e.g., `agents`, `connectors`, `documents`, `billing`).
+- Within a slice, keep layered boundaries:
+  - **application/** — use cases and orchestration.
+  - **domain/** — entities, value objects, domain services.
+  - **infrastructure/** — repositories, external clients, messaging/queues, storage adapters.
+  - **interface/** — HTTP controllers/handlers, DTOs, transport mapping.
+- Put cross-cutting reusable code in a **shared** module (e.g., `src/modules/shared`).
+
+## Engineering Practices
+
+- **TDD mindset:** add or update unit/integration/E2E tests to cover changed behavior.
+- **Observability (O11y):** design features with logs and telemetry in mind from day one (Grafana LGTM target stack).
+- **Accessibility (A11y):** all UI must be keyboard-usable, semantic, and screen-reader friendly.
+- **Responsiveness:** all UI must work on desktop, tablet, and mobile.
+- **Consistency:** follow existing project patterns and naming before introducing new ones.
+
+## Implementation Checklist (per change)
+
+- Confirm the affected domain slice and layer.
+- Keep business rules in domain/application layers, not in UI/transport code.
+- Add tests for the behavior you changed.
+- Validate accessibility and responsiveness for UI changes.
+- Run the checks listed in `QA.md`.
