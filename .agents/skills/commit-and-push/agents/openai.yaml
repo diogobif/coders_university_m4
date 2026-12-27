@@ -1,0 +1,5 @@
+interface:
+  display_name: "Commit and Push"
+  short_description: "Review pending changes, then commit and push them"
+policy:
+  allow_implicit_invocation: true
