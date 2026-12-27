@@ -5,6 +5,7 @@ These rules define the expected workflow for any development task in this reposi
 ## 1. Plan Before Coding
 
 - Start from a refined spec in `.specs/` following `.specs/_template.md` (use `create-spec` for a new one or `refine-spec` for an existing one).
+- When a request covers several features, split it first with `breakdown-specs`. It creates Draft specs that are implemented one at a time, and each is refined before it is planned.
 - Before starting implementation, create a plan and save it to `./.plans/[spec-file-name]-plan.md`.
 - Build the plan using the `feature-concept` skill to ask the necessary questions and reach a clear, complete understanding of the work.
 - The plan should capture scope, assumptions, affected areas, and validation steps.

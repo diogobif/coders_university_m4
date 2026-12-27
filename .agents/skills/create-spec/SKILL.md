@@ -7,6 +7,15 @@ description: Turn a prompt, rough idea, or user request into a refined spec save
 
 Turn a prompt into a refined spec in `.specs/` that a coding agent can plan and implement without guessing. Create a grounded draft, then refine it with the `refine-spec` skill before treating it as ready.
 
+## Draft-only mode
+
+Use this mode only when the `breakdown-specs` skill asks for it explicitly. Never infer it from the prompt or the size of the work.
+
+- Use the number, name, outcome, dependencies, shared decisions, and original prompt that were passed in.
+- Follow steps 1 and 2, but ask the user nothing. List each undecided point as an open question with an owner.
+- Quote the original prompt in `Source:`, list the dependencies in Context as `**Depends on:**` (or `None`), and record the shared decisions under Decisions.
+- Skip steps 3 and 4, leave `Status: Draft`, and return to `breakdown-specs`. `implement-me` refines the spec before it is planned.
+
 ## 1. Load context first
 
 - Read `.docs/AGENTS.md` and the relevant documents in `.docs/` (`BUSINESS.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `DESIGN.md`/`DESIGN_SYSTEM.md` for UI, `QA.md`, `RULES.md`).

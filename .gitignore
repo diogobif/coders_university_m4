@@ -45,6 +45,7 @@ yarn-error.log*
 !/.agents/skills/feature-concept/
 !/.agents/skills/implement-me/
 !/.agents/skills/commit-and-push/
+!/.agents/skills/breakdown-specs/
 
 # Local links into .agents/skills
 /.claude/skills/

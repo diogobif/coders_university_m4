@@ -16,6 +16,7 @@ Read `.docs/AGENTS.md` completely and follow it. Then read the referenced `.docs
 - The spec name is the argument after the skill invocation. If it is missing or ambiguous, list candidate specs and ask the user to pick one.
 - Search `./.specs/`, `./docs/specs/`, `.docs/`, and `./.plans/`, plus paths matching the provided name. Read the full spec before asking questions.
 - If no spec file exists, treat the user's description as the spec source and say so explicitly.
+- If the status is `Draft`, invoke the `refine-spec` skill on it and get the user's approval before continuing. `Refined` and `Approved` specs go straight to step 3.
 
 ## 3. Clarify and generate the plan
 

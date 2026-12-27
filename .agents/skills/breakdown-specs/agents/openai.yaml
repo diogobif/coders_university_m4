@@ -1,0 +1,5 @@
+interface:
+  display_name: "Breakdown Specs"
+  short_description: "Split a broad prompt into small ordered specs"
+policy:
+  allow_implicit_invocation: true
