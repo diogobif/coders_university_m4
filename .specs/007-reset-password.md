@@ -22,7 +22,7 @@ Source: User request on 2026-12-27, split with `/breakdown-specs` and approved a
   - A public page at `/auth/forgot-password` that asks for the account's email, linked from the sign-in page.
   - `POST /api/v1/auth/forgot-password`, which sends a reset email when the account exists.
   - A public page at `/auth/reset-password` that validates the token and asks for the new password twice.
-  - `POST /api/v1/auth/reset-password`, which changes the password, plus an endpoint to validate the token if planning shows that one is needed.
+  - `POST /api/v1/auth/reset-password`, which changes the password, plus an endpoint that validates the token when the page opens.
 - **Out:**
   - Changing the password while signed in.
   - Changing the account's email address.
@@ -33,7 +33,7 @@ Source: User request on 2026-12-27, split with `/breakdown-specs` and approved a
 
 - **Depends on:** `006-sign-in`, which provides the sign-in page and is where the new password is used. It also reuses `EmailService` and the password rule from `004-sign-up`, and the session code from `005-confirm-account`.
 - **Why one spec:** the prompt lists "forgot my password" and "password reset" separately, but the first sends a link to the page built by the second, so neither can be used alone.
-- **Token behavior:** Supabase normally uses up a token when it is checked, and starts a session. Validating it when the page opens and using it again when the form is sent therefore needs a deliberate design.
+- **Token behavior:** we create and check the token ourselves. The page can validate it when it opens without using it up; it is used only when the new password is saved.
 
 ## Business necessity
 
@@ -82,15 +82,14 @@ A user who forgot their password can set a new one from an email link and sign i
 ## Decisions & Open Questions
 
 - **Shared decision:** Public authentication pages live at `/auth/*`, private pages at `/app/*`, API endpoints at `/api/v1/*`, and authentication endpoints at `/api/v1/auth/*`. Pages, endpoints, and emails are in en-US. — *Rationale:* required by the prompt. ; *Impact:* every page and endpoint follows these paths.
-- **Shared decision:** Use Supabase Auth, called only by `apps/api`. The web app never calls Supabase directly. — *Rationale:* Supabase handles password hashing, email tokens, and sessions, so there is less security-sensitive code to maintain. ; *Impact:* `bcrypt` is not needed, and the Supabase secret key stays on the server.
+- **Shared decision:** The API handles accounts, passwords, tokens, and sessions itself. Supabase only provides the Postgres database, reached through Drizzle over a direct connection. Supabase Auth is not used. — *Rationale:* chosen by the user while refining `004-sign-up`, replacing the earlier choice of Supabase Auth. ; *Impact:* passwords are hashed with bcrypt, only hashes of tokens are stored, and we build and test the security rules.
 - **Shared decision:** Keep the session in a secure `HttpOnly` cookie set by the API, with `SameSite=Lax` and an origin check against CSRF. The API renews the session. — *Rationale:* scripts on the page cannot read it. ; *Impact:* the web app and API must share one address, through the Vite proxy locally and an equivalent rule in production.
-- **Shared decision:** A user has one active session. Starting a session in any flow ends the earlier ones, and private requests check with Supabase that the session is still active. — *Rationale:* required by the prompt; checking only the token would leave the old device signed in until it expires. ; *Impact:* every private request includes a call to Supabase.
-- **Shared decision:** Passwords have 8 to 72 characters, with at least one letter and one number, checked in the form, the API, and Supabase. — *Rationale:* blocks the weakest passwords and is easy to explain; 72 is the limit in Supabase. ; *Impact:* sign-up and password reset use the same rule.
-- **Shared decision:** Send emails through an `EmailService` in the API that hides the provider: Mailtrap Sandbox outside production, Resend in production. Supabase creates the tokens but sends no emails. — *Rationale:* the provider can change without touching the flows. ; *Impact:* the API builds each link from a Supabase token and sends the email itself.
+- **Shared decision:** A user has one active session. Starting a session in any flow ends the earlier ones, and private requests check in our database that the session is still active. — *Rationale:* required by the prompt. ; *Impact:* every private request includes a database query.
+- **Shared decision:** Passwords have 8 to 72 characters, with at least one letter and one number, checked in the form and the API. The maximum counts bytes. — *Rationale:* blocks the weakest passwords and is easy to explain; bcrypt ignores everything after 72 bytes. ; *Impact:* sign-up and password reset use the same rule, and passwords with accents or emoji reach the maximum sooner.
+- **Shared decision:** Send emails through an `EmailService` in the API that hides the provider: Mailtrap Sandbox outside production, Resend in production. — *Rationale:* the provider can change without touching the flows. ; *Impact:* the API creates each token, builds the link, and sends the email itself.
 - **Shared decision:** Automated tests use a fake email provider. — *Rationale:* tests need no account or internet connection. ; *Impact:* delivery through Mailtrap is checked by hand.
-- **Shared decision:** Email links work once and expire after 1 hour. — *Rationale:* matches the current `otp_expiry` in `supabase/config.jsonc`. ; *Impact:* the same limit applies to confirmation and reset links.
+- **Shared decision:** Email links work once and expire after 1 hour. — *Rationale:* limits how long a leaked link is useful. ; *Impact:* the same limit applies to confirmation and reset links.
 - **Decision:** Cover "forgot my password" and "password reset" in one spec. — *Rationale:* they are one user flow. ; *Impact:* two pages in one branch.
 - **Open question:** Is the user signed in after the reset, or sent to `/auth/sign-in`? Recommended: sent to sign in, which confirms that the new password works. — *Owner:* user, at refinement.
 - **Open question:** What happens when the account exists but is unconfirmed? — *Owner:* user, at refinement.
-- **Open question:** How many reset emails can be requested for one address? Supabase's email limit may not apply, because the API sends the emails. — *Owner:* user, at refinement.
-- **Open question:** How is the token validated when the page opens without using it up before the form is sent? — *Owner:* implementer, at planning.
+- **Open question:** How many resets can be requested per hour? Recommended: the same limits as `004-sign-up`, 3 per email and 10 per IP address. — *Owner:* user, at refinement.

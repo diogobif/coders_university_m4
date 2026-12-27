@@ -36,7 +36,7 @@ Sign-out is not in the original prompt. The user added it when approving the lis
 - **Depends on:** `005-confirm-account`, which provides confirmed accounts, the session cookie, protected pages and endpoints, and the home page. It depends on `004-sign-up`.
 - **Current state:** when this spec starts, the only way to get a session is to confirm a new account, and there is no way to end one.
 - **One session:** `005-confirm-account` already checks on each private request that the session is active. This spec makes the rule visible to users, because signing in on a second device is now possible.
-- **Limits:** `supabase/config.jsonc` limits sign-ins per IP address. All sign-ins reach Supabase from the API, so without extra care all users could share one limit. Check this during planning.
+- **Limits:** `004-sign-up` counts sign-up attempts in Postgres. Sign-in needs its own limit against password guessing and can reuse that code.
 
 ## Business necessity
 
@@ -61,7 +61,7 @@ One active session:
 
 Sign-out:
 
-- [ ] Signing out ends the session in Supabase, clears the cookie, and leads to `/auth/sign-in`.
+- [ ] Signing out ends the session in the database, clears the cookie, and leads to `/auth/sign-in`.
 - [ ] After signing out, the old cookie no longer gives access, and the browser's back button shows no private content.
 - [ ] Signing out with an expired session still clears the cookie and shows no error.
 
@@ -92,12 +92,12 @@ Users can sign in and out, and only the most recent sign-in stays active. To ver
 ## Decisions & Open Questions
 
 - **Shared decision:** Public authentication pages live at `/auth/*`, private pages at `/app/*`, API endpoints at `/api/v1/*`, and authentication endpoints at `/api/v1/auth/*`. Pages, endpoints, and emails are in en-US. — *Rationale:* required by the prompt. ; *Impact:* every page and endpoint follows these paths.
-- **Shared decision:** Use Supabase Auth, called only by `apps/api`. The web app never calls Supabase directly. — *Rationale:* Supabase handles password hashing, email tokens, and sessions, so there is less security-sensitive code to maintain. ; *Impact:* `bcrypt` is not needed, and the Supabase secret key stays on the server.
+- **Shared decision:** The API handles accounts, passwords, tokens, and sessions itself. Supabase only provides the Postgres database, reached through Drizzle over a direct connection. Supabase Auth is not used. — *Rationale:* chosen by the user while refining `004-sign-up`, replacing the earlier choice of Supabase Auth. ; *Impact:* passwords are hashed with bcrypt, only hashes of tokens are stored, and we build and test the security rules.
 - **Shared decision:** Keep the session in a secure `HttpOnly` cookie set by the API, with `SameSite=Lax` and an origin check against CSRF. The API renews the session. — *Rationale:* scripts on the page cannot read it. ; *Impact:* the web app and API must share one address, through the Vite proxy locally and an equivalent rule in production.
-- **Shared decision:** A user has one active session. Starting a session in any flow ends the earlier ones, and private requests check with Supabase that the session is still active. — *Rationale:* required by the prompt; checking only the token would leave the old device signed in until it expires. ; *Impact:* every private request includes a call to Supabase.
+- **Shared decision:** A user has one active session. Starting a session in any flow ends the earlier ones, and private requests check in our database that the session is still active. — *Rationale:* required by the prompt. ; *Impact:* every private request includes a database query.
 - **Decision:** Include sign-out in this spec. — *Rationale:* the user approved it; without it, users cannot end their session. ; *Impact:* one more endpoint and a button in the private area.
 - **Decision:** The first device is signed out on its next request. — *Rationale:* an open page only learns about it by contacting the API; an instant notice would need a live connection. ; *Impact:* an idle page stays visible until the user does something.
 - **Open question:** Does the first device show why it was signed out? Recommended: yes, a short message on the sign-in page. — *Owner:* user, at refinement.
-- **Open question:** What does a user with an unconfirmed account see? Recommended: after a correct password, a message asking them to confirm, with a way to get a new link if `005-confirm-account` adds one. — *Owner:* user, at refinement.
+- **Open question:** What does a user with an unconfirmed account see? Recommended: after a correct password, a message asking them to confirm, with the way to get a new link chosen in `005-confirm-account`. — *Owner:* user, at refinement.
 - **Open question:** Does sign-in return the user to the private page they first tried to open? Recommended: always go to `/app`, as the prompt says. — *Owner:* user, at refinement.
-- **Open question:** How many failed attempts are allowed before the user has to wait? — *Owner:* user, at refinement.
+- **Open question:** How many failed attempts are allowed before the user has to wait, per email and per IP address? — *Owner:* user, at refinement.

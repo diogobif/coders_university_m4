@@ -1,7 +1,7 @@
 # Sign Up
 
-Status: Draft
-Source: User request on 2026-12-27, split with `/breakdown-specs` and approved as a list on the same day. Original prompt:
+Status: Approved
+Source: User request on 2026-12-27, split with `/breakdown-specs` and approved as a list, and refined through an interview on the same day. Original prompt:
 
 > we must implement the authentication flow like bellow:
 > -sign-up: users will create their account using name, last name, email, password and repeat password (password and repeat password must match). At the end we should send a confirmation account email with a link for the platform. the email must contain a token that we will use to confirm the account, creating a new session and leading the user to the platform home page.
@@ -20,26 +20,30 @@ Source: User request on 2026-12-27, split with `/breakdown-specs` and approved a
 
 - **In:**
   - A public page at `/auth/sign-up` with first name, last name, email, password, and repeat password.
-  - `POST /api/v1/auth/sign-up`, which creates an unconfirmed account in Supabase Auth and sends the confirmation email.
+  - `POST /api/v1/auth/sign-up`, which saves an unconfirmed account in our database and sends the confirmation email.
+  - A second email, sent when the address already has a confirmed account.
   - An `EmailService` with a Mailtrap provider, a Resend provider, and a fake provider for tests.
-  - The groundwork this flow needs first: page routing, the `/api/v1` prefix, the local `/api` proxy, the Supabase connection, and environment variables.
-  - Documentation of the en-US and URL conventions, and removal of `bcrypt`.
+  - A limit on sign-up attempts.
+  - The groundwork this flow needs first: page routing, a "Page not found" page, the `/api/v1` prefix, `GET /api/v1/health`, the local `/api` proxy, the database connection with Drizzle, the first tables, and environment variables.
+  - Removal of the Hello World page and endpoint, and of `@supabase/supabase-js`.
+  - Documentation of the en-US and URL conventions and of the authentication approach.
 - **Out:**
   - Handling the confirmation link and creating a session (`005-confirm-account`).
   - Sign-in and sign-out (`006-sign-in`) and password reset (`007-reset-password`).
   - Google or other external login, two-step verification, and profile editing.
+  - A public landing page.
   - Production hosting, and the Resend account and domain.
-- **Affected areas:** `apps/api`, `apps/app`, `supabase/config.jsonc`, `.docs/ARCHITECTURE.md`, `.docs/DEVELOPMENT.md`, `.docs/QA.md`, `.adrs/`, and an example environment file.
+- **Affected areas:** `apps/api`, `apps/app`, `supabase/` (settings and migrations), root `package.json` and `bun.lock`, `.docs/ARCHITECTURE.md`, `.docs/DEVELOPMENT.md`, `.docs/QA.md`, `README.md` if it mentions anything removed, `.adrs/`, and an example environment file.
 
 ## Context
 
 - **Depends on:** None.
-- **Current state:** `apps/api` only has `GET /` and `apps/app` only renders "Hello World" at `/`. There is no router, no API call from the web app, no use of Supabase in code, and no environment file.
-- **Architecture:** `.docs/ARCHITECTURE.md` lists both Supabase Auth and `bcrypt`. This spec resolves that by removing `bcrypt`. `.adrs/0001-single-app-topology.md` left the way the app calls the API to a future spec; this is that spec.
-- **Supabase settings:** `supabase/config.jsonc` has email confirmation off, a minimum password length of 6 with no character rules, and a `site_url` on port 3000, while the app runs on 5173.
+- **Current state:** `apps/api` only has `GET /` and `apps/app` only renders "Hello World" at `/`. There is no router, no API call from the web app, no database access in code, and no environment file. `supabase/migrations/` has one migration that does nothing.
+- **Architecture:** `.docs/ARCHITECTURE.md` lists Supabase Auth and `@supabase/supabase-js`. This spec replaces both with our own authentication on the Supabase Postgres database, and keeps `bcrypt`. `.adrs/0001-single-app-topology.md` left the way the app calls the API to a future spec; this is that spec. `.adrs/0003-local-infra-separation.md` still applies: `bun run db:migrate` runs `supabase migration up`.
+- **Data API:** Supabase can expose tables in the `public` schema through its own HTTP API, so account tables must be blocked from it.
+- **bcrypt:** it only uses the first 72 bytes of a password. Accented letters and emoji take more than one byte.
 - **UI:** `.docs/DESIGN.md` (light theme only) and `.docs/DESIGN_SYSTEM.md` (shadcn/ui). `apps/app/src/styles.css` has no tokens yet for inputs and error states.
-- **Assumption:** the Supabase admin API can create an unconfirmed user and return the token without sending an email. Confirm this, and whether it enforces the password rule, during planning.
-- **Risk:** `supabase start` has not been run in this repository yet, and it needs Docker.
+- **Local tools:** Docker is running on the development machine, but the Supabase CLI is not installed, and `supabase start` has not been run in this repository yet.
 
 ## Business necessity
 
@@ -47,53 +51,82 @@ Agents and connected data sources (`.docs/BUSINESS.md`) must belong to someone. 
 
 ## Acceptance Criteria
 
+Sign-up:
+
 - [ ] `/auth/sign-up` can be opened without a session and shows the five fields, each with a visible label.
-- [ ] Submitting valid data creates an unconfirmed account with the first and last name, creates no session, and shows a message asking the user to check their email.
-- [ ] The confirmation email is in en-US and links to `/auth/confirm-account` on the web app with a token. The link does not work until `005-confirm-account` is implemented.
-- [ ] The form and the API both reject a missing field, an invalid email, a password outside the shared rule, and a repeat password that does not match. The form shows each error next to its field.
-- [ ] Submitting an email that already has an account never creates a second account or changes the existing one's password.
-- [ ] If the email cannot be sent, the user sees an error and can try again with the same address.
-- [ ] Outside production, emails go to Mailtrap. In production, they go to Resend. The sign-up code does not reference either provider.
+- [ ] Submitting valid data saves an unconfirmed account with the first name, last name, and email, and creates no session. The form is replaced by a "Check your email" message showing the address the user typed.
+- [ ] The confirmation email is in en-US, links to `/auth/confirm-account` on the web app with a token, says that the link expires in 1 hour, and says to ignore the email if the reader did not sign up.
+- [ ] The form and the API both reject a missing first or last name, one longer than 100 characters, an invalid email, a password with fewer than 8 characters, more than 72 bytes, no letter, or no number, and a repeat password that does not match. The form shows each error next to its field.
+
+Existing accounts:
+
+- [ ] Emails that differ only in letter case or surrounding spaces belong to the same account. The database itself prevents two accounts with the same email, including when two sign-ups arrive at the same time.
+- [ ] Signing up with the email of a confirmed account returns the same status, body, and page message as a new sign-up, changes nothing in the account, and sends its owner an email saying that they already have an account.
+- [ ] Signing up with the email of an unconfirmed account replaces its name and password, sends a new link, and makes the old token invalid. The replacement happens completely or not at all.
+- [ ] The response time does not clearly reveal whether the email has an account: the password is hashed and an email is sent in every case.
+
+Limits and failures:
+
+- [ ] The fourth sign-up for one email, or the eleventh from one IP address, within an hour returns 429, sends no email, and shows "Too many attempts. Try again later." Attempts count whether or not the account exists. Attempts rejected by validation do not count.
+- [ ] If the email cannot be sent, the user sees an error and can submit again. The unconfirmed account stays, and the failed attempt does not count toward the limit.
+- [ ] If the API cannot be reached, the form shows an error and keeps the names and email.
+
+Security and configuration:
+
+- [ ] The database stores passwords only as bcrypt hashes and email tokens only as hashes. Passwords, tokens, and keys never appear in logs, responses, or the web app's build.
+- [ ] Account tables cannot be read or changed through Supabase's data API, and Supabase Auth is turned off in `supabase/config.jsonc`.
+- [ ] Outside production, emails go to the Mailtrap Sandbox. In production, they go to Resend. The sign-up code does not reference either provider.
 - [ ] The API refuses to start when a required environment variable is missing, and names the variable.
-- [ ] Passwords, tokens, and keys never appear in logs, responses, or the web app's build.
-- [ ] Every API endpoint is under `/api/v1`, and authentication endpoints are under `/api/v1/auth`.
-- [ ] `.docs/DEVELOPMENT.md` states that pages, endpoints, and emails are in en-US, and documents the URL conventions.
-- [ ] `bcrypt` and `@types/bcrypt` are gone from `apps/api/package.json` and `.docs/ARCHITECTURE.md`.
-- [ ] The page works with the keyboard alone and on mobile, tablet, and desktop widths.
-- [ ] The checks in `.docs/QA.md` pass, and one email is confirmed by hand in the Mailtrap Sandbox.
+
+Routing and documentation:
+
+- [ ] Every API endpoint is under `/api/v1`, and authentication endpoints are under `/api/v1/auth`. `GET /api/v1/health` returns 200, and the Hello World endpoint is gone.
+- [ ] `/` redirects to `/auth/sign-up`. An unknown address shows a "Page not found" page, including `/auth/confirm-account` until `005-confirm-account` is implemented.
+- [ ] `.docs/DEVELOPMENT.md` states that pages, endpoints, and emails are in en-US, and documents the URL conventions. `.docs/ARCHITECTURE.md` describes our own authentication, Drizzle, and the email providers, and no longer lists Supabase Auth or `@supabase/supabase-js`.
+
+Quality:
+
+- [ ] The page works with the keyboard alone, with password managers, and on mobile, tablet, and desktop widths. Screen readers announce errors and the success message.
+- [ ] `bun run test` and `bun run test:e2e` pass without Docker, Supabase, Mailtrap, or an internet connection, and the other checks in `.docs/QA.md` pass.
+- [ ] The finished flow is run once against local Supabase, including two simultaneous sign-ups with the same email, and one email is confirmed by hand in the Mailtrap Sandbox.
 
 ## What to do
 
-1. Add the `/api/v1` prefix, environment validation, and an example environment file without real values.
-2. Update `supabase/config.jsonc`: email confirmation on, the shared password rule, and the web app's address.
-3. Create `EmailService` in the API's shared module with the Mailtrap, Resend, and fake providers.
-4. Create the authentication slice in `apps/api` with the sign-up use case and endpoint.
-5. Add routing and the `/api` proxy to `apps/app`, then build the sign-up page with shadcn/ui components.
-6. Cover the rules with unit tests, the endpoint with Supertest, and the page with Playwright.
-7. Remove `bcrypt`, update the documentation, and write ADRs for Supabase Auth behind the API and for `EmailService`.
+1. Add the `/api/v1` prefix, the health endpoint, environment validation, and an example environment file without real values. Remove the Hello World endpoint.
+2. Add Drizzle and the migration for accounts, email tokens, and sign-up attempts, blocked from the data API. Turn off Supabase Auth in the local settings.
+3. Set up PGlite for tests, applying the real migrations.
+4. Create `EmailService` in the API's shared module with the Mailtrap, Resend, and fake providers.
+5. Create the authentication slice in `apps/api` with the sign-up use case, the attempt limit, both emails, and the endpoint.
+6. Add routing, the redirect, the "Page not found" page, and the `/api` proxy to `apps/app`, then build the sign-up page with shadcn/ui components.
+7. Cover the rules with unit tests, the endpoint with Supertest, and the page with Playwright.
+8. Remove `@supabase/supabase-js` from both apps, update the documentation, and write ADRs for our own authentication, for Drizzle with PGlite, and for `EmailService`.
 
 ## What not to do
 
-- Do not call Supabase from the web app or expose its secret key.
+- Do not use Supabase Auth or access the database from the web app.
 - Do not create a session at sign-up.
 - Do not build the pages of later specs, including placeholders for them.
+- Do not write a custom hashing or random number algorithm; use bcrypt and Node's `crypto`.
 - Do not commit real keys or tokens.
 
 ## Result
 
-A visitor can create an account and receives a confirmation email. To verify by hand, start Supabase and both apps, sign up at `/auth/sign-up`, and check that the email is in the Mailtrap Sandbox and the account is unconfirmed in Supabase Studio.
+A visitor can create an account and receives a confirmation email. To verify by hand, start Supabase and both apps, sign up at `/auth/sign-up`, and check that the email is in the Mailtrap Sandbox and the account is unconfirmed in the database. Then sign up again with the same email and check that a new link arrives.
 
 ## Decisions & Open Questions
 
 - **Shared decision:** Public authentication pages live at `/auth/*`, private pages at `/app/*`, API endpoints at `/api/v1/*`, and authentication endpoints at `/api/v1/auth/*`. Pages, endpoints, and emails are in en-US. — *Rationale:* required by the prompt. ; *Impact:* every page and endpoint follows these paths.
-- **Shared decision:** Use Supabase Auth, called only by `apps/api`. The web app never calls Supabase directly. — *Rationale:* Supabase handles password hashing, email tokens, and sessions, so there is less security-sensitive code to maintain. ; *Impact:* `bcrypt` is not needed, and the Supabase secret key stays on the server.
-- **Shared decision:** Passwords have 8 to 72 characters, with at least one letter and one number, checked in the form, the API, and Supabase. — *Rationale:* blocks the weakest passwords and is easy to explain; 72 is the limit in Supabase. ; *Impact:* sign-up and password reset use the same rule.
-- **Shared decision:** Send emails through an `EmailService` in the API that hides the provider: Mailtrap Sandbox outside production, Resend in production. Supabase creates the tokens but sends no emails. — *Rationale:* the provider can change without touching the flows. ; *Impact:* the API builds each link from a Supabase token and sends the email itself.
+- **Shared decision:** The API handles accounts, passwords, tokens, and sessions itself. Supabase only provides the Postgres database, reached through Drizzle over a direct connection. Supabase Auth is not used. — *Rationale:* chosen by the user while refining `004-sign-up`, replacing the earlier choice of Supabase Auth. ; *Impact:* passwords are hashed with bcrypt, only hashes of tokens are stored, and we build and test the security rules.
+- **Shared decision:** Passwords have 8 to 72 characters, with at least one letter and one number, checked in the form and the API. The maximum counts bytes. — *Rationale:* blocks the weakest passwords and is easy to explain; bcrypt ignores everything after 72 bytes. ; *Impact:* sign-up and password reset use the same rule, and passwords with accents or emoji reach the maximum sooner.
+- **Shared decision:** Send emails through an `EmailService` in the API that hides the provider: Mailtrap Sandbox outside production, Resend in production. — *Rationale:* the provider can change without touching the flows. ; *Impact:* the API creates each token, builds the link, and sends the email itself.
 - **Shared decision:** Automated tests use a fake email provider. — *Rationale:* tests need no account or internet connection. ; *Impact:* delivery through Mailtrap is checked by hand.
-- **Shared decision:** Email links work once and expire after 1 hour. — *Rationale:* matches the current `otp_expiry` in `supabase/config.jsonc`. ; *Impact:* the same limit applies to confirmation and reset links.
-- **Open question:** What does the user see when the email already has an account? Recommended: the same "check your email" message, so the page does not reveal who has an account; the trade-off is that a returning user gets less help. — *Owner:* user, at refinement.
-- **Open question:** Are names stored in Supabase's user data or in a separate profile table? Recommended: user data, because no feature needs to query names yet. — *Owner:* user, at refinement.
-- **Open question:** What happens to the current `GET /` endpoint and the `/` page? Recommended: remove the "Hello World" endpoint and redirect `/` to `/auth/sign-up` until `005-confirm-account` adds the home page. — *Owner:* user, at refinement.
-- **Open question:** Do automated tests use a real local Supabase, which needs Docker, or a fake? `bun run test:e2e` currently needs no running services. — *Owner:* user, at refinement.
-- **Open question:** How many sign-up attempts are allowed? Supabase's email limit may not apply, because the API sends the emails. — *Owner:* user, at refinement.
-- **Open question:** Which routing library does `apps/app` use? — *Owner:* implementer, at planning.
+- **Shared decision:** Email links work once and expire after 1 hour. — *Rationale:* limits how long a leaked link is useful. ; *Impact:* the same limit applies to confirmation and reset links.
+- **Decision:** An email with a confirmed account gets the same response as a new one, and its owner is told by email. — *Rationale:* strangers cannot find out who is registered. ; *Impact:* returning users learn it from their inbox, and there is a second template.
+- **Decision:** The latest sign-up replaces an unconfirmed one. — *Rationale:* signing up again fixes an expired link or a mistyped password, and nobody can reserve another person's email with their own password. ; *Impact:* a small risk remains if someone signs up with the same email between the owner's sign-up and confirmation; a password reset recovers the account.
+- **Decision:** Allow 3 sign-ups per email and 10 per IP address each hour, counted in Postgres. — *Rationale:* prevents email flooding, and works when the API runs as several copies. ; *Impact:* people behind one network share the IP limit, and someone can use up the attempts for another person's address for an hour.
+- **Decision:** A failed email leaves the unconfirmed account in place and does not count toward the limit. — *Rationale:* the next attempt replaces it. ; *Impact:* no cleanup is needed when sending fails.
+- **Decision:** Automated tests use PGlite with the real migrations. — *Rationale:* tests run real queries without Docker. ; *Impact:* PGlite handles one connection at a time, so simultaneous sign-ups are checked once against local Supabase.
+- **Decision:** Remove Hello World, redirect `/` to `/auth/sign-up`, and add `GET /api/v1/health`. — *Rationale:* follows the URL conventions. ; *Impact:* `005-confirm-account` changes the redirect to `/app`.
+- **Decision:** Remove `@supabase/supabase-js`. — *Rationale:* nothing uses it. ; *Impact:* a later spec adds it back if it needs file storage.
+- **Open question:** Which routing library does `apps/app` use? — *Owner:* implementer, proposed in the plan.
+- **Open question:** How is the Supabase CLI installed: on each machine or as a development dependency? — *Owner:* implementer, proposed in the plan.

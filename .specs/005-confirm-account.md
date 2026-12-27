@@ -21,7 +21,7 @@ Source: User request on 2026-12-27, split with `/breakdown-specs` and approved a
 - **In:**
   - A public page at `/auth/confirm-account` that receives the token from the confirmation email.
   - `POST /api/v1/auth/confirm-account`, which confirms the account and starts a session.
-  - The session cookie, its renewal, and its CSRF protection.
+  - The sessions table, the session cookie, its renewal, and its CSRF protection.
   - `GET /api/v1/auth/session`, which tells the web app who is signed in.
   - Protection for private pages (`/app/*`) and private endpoints, and a simple home page at `/app`.
 - **Out:**
@@ -32,10 +32,9 @@ Source: User request on 2026-12-27, split with `/breakdown-specs` and approved a
 
 ## Context
 
-- **Depends on:** `004-sign-up`, which provides unconfirmed accounts, the email with the token, routing, the `/api/v1` prefix, and the Supabase connection.
+- **Depends on:** `004-sign-up`, which provides unconfirmed accounts, the email with the token, routing, the `/api/v1` prefix, and the database connection.
 - **Current state:** when this spec starts, the confirmation link leads to a page that does not exist, and there are no sessions or private pages.
-- **Sessions:** Supabase access tokens last 1 hour and are renewed with a refresh token that changes on each use (`supabase/config.jsonc`). The API must handle several requests renewing at the same time.
-- **Assumption:** Supabase can report whether a session is still active, not only whether its token is valid. Confirm this during planning, because the one-session rule depends on it.
+- **Sessions:** we create and store sessions in our own database. The cookie holds a random token, and the database stores only its hash.
 
 ## Business necessity
 
@@ -51,7 +50,8 @@ Confirming the email address proves that the account's owner can receive message
 - [ ] `/app` shows a home page with the user's first name, and reloading it keeps the user signed in.
 - [ ] Opening any `/app/*` page without an active session redirects to `/auth/sign-up`, without briefly showing private content. `006-sign-in` changes this to the sign-in page.
 - [ ] Private endpoints return 401 without an active session. Endpoints are private unless explicitly marked as public.
-- [ ] A session is renewed without the user noticing when its access token expires.
+- [ ] An active user's session is extended without them noticing, and an expired session gives no access.
+- [ ] `/` redirects to `/app`.
 - [ ] Requests that change data are rejected when they come from another site.
 - [ ] Pages work with the keyboard alone and on mobile, tablet, and desktop widths, and screen readers announce the confirmation result.
 - [ ] The checks in `.docs/QA.md` pass.
@@ -59,7 +59,7 @@ Confirming the email address proves that the account's owner can receive message
 ## What to do
 
 1. Add the confirmation use case and endpoint to the authentication slice.
-2. Add the session cookie, renewal, the origin check, and the rule that endpoints are private by default.
+2. Add the sessions table, the session cookie, renewal, the origin check, and the rule that endpoints are private by default.
 3. Add the session endpoint.
 4. Build the confirmation page with its loading, success, and error states.
 5. Add the protected `/app/*` area and the simple home page.
@@ -79,11 +79,11 @@ A new user opens the link from the email and arrives signed in at the home page.
 ## Decisions & Open Questions
 
 - **Shared decision:** Public authentication pages live at `/auth/*`, private pages at `/app/*`, API endpoints at `/api/v1/*`, and authentication endpoints at `/api/v1/auth/*`. Pages, endpoints, and emails are in en-US. — *Rationale:* required by the prompt. ; *Impact:* every page and endpoint follows these paths.
-- **Shared decision:** Use Supabase Auth, called only by `apps/api`. The web app never calls Supabase directly. — *Rationale:* Supabase handles password hashing, email tokens, and sessions, so there is less security-sensitive code to maintain. ; *Impact:* `bcrypt` is not needed, and the Supabase secret key stays on the server.
+- **Shared decision:** The API handles accounts, passwords, tokens, and sessions itself. Supabase only provides the Postgres database, reached through Drizzle over a direct connection. Supabase Auth is not used. — *Rationale:* chosen by the user while refining `004-sign-up`, replacing the earlier choice of Supabase Auth. ; *Impact:* passwords are hashed with bcrypt, only hashes of tokens are stored, and we build and test the security rules.
 - **Shared decision:** Keep the session in a secure `HttpOnly` cookie set by the API, with `SameSite=Lax` and an origin check against CSRF. The API renews the session. — *Rationale:* scripts on the page cannot read it. ; *Impact:* the web app and API must share one address, through the Vite proxy locally and an equivalent rule in production.
-- **Shared decision:** A user has one active session. Starting a session in any flow ends the earlier ones, and private requests check with Supabase that the session is still active. — *Rationale:* required by the prompt; checking only the token would leave the old device signed in until it expires. ; *Impact:* every private request includes a call to Supabase.
-- **Shared decision:** Email links work once and expire after 1 hour. — *Rationale:* matches the current `otp_expiry` in `supabase/config.jsonc`. ; *Impact:* the same limit applies to confirmation and reset links.
-- **Open question:** How does a user get a new link when theirs has expired? Without one, they cannot use their account. Recommended: a "send a new link" action on the error page. — *Owner:* user, at refinement.
+- **Shared decision:** A user has one active session. Starting a session in any flow ends the earlier ones, and private requests check in our database that the session is still active. — *Rationale:* required by the prompt. ; *Impact:* every private request includes a database query.
+- **Shared decision:** Email links work once and expire after 1 hour. — *Rationale:* limits how long a leaked link is useful. ; *Impact:* the same limit applies to confirmation and reset links.
+- **Open question:** How does a user get a new link when theirs has expired? Without one, they cannot use their account. Recommended: the error page links to `/auth/sign-up`, because signing up again sends a new link (`004-sign-up`); the trade-off is filling in the form again. — *Owner:* user, at refinement.
 - **Open question:** Is the account confirmed as soon as the page opens, or after pressing a button? Recommended: as soon as it opens, as the prompt describes; the trade-off is that email scanners that open links and run scripts could use the token first. — *Owner:* user, at refinement.
 - **Open question:** How long does a user stay signed in without activity, and does closing the browser end the session? — *Owner:* user, at refinement.
 - **Open question:** What happens when a signed-in user opens an `/auth/*` page? Recommended: redirect to `/app`, except for links from emails. — *Owner:* user, at refinement.
