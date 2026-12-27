@@ -1,0 +1,5 @@
+interface:
+  display_name: "Refine Spec"
+  short_description: "Sharpen an existing spec into an unambiguous, template-compliant spec"
+policy:
+  allow_implicit_invocation: true

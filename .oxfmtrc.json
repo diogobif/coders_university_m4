@@ -1,0 +1,20 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/coverage/**",
+    "**/.turbo/**",
+    "**/playwright-report/**",
+    "**/test-results/**",
+    "**/bun.lock",
+    ".agents/**",
+    ".docs/**",
+    ".specs/**",
+    ".plans/**",
+    ".adrs/**",
+    "supabase/config.jsonc",
+    "packages/typescript-config/base.json",
+    "packages/typescript-config/nextjs.json",
+    "packages/typescript-config/react-library.json"
+  ]
+}
