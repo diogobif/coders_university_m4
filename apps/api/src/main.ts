@@ -9,7 +9,7 @@ import { configureApp } from "./configure-app";
 import { type AppConfig, loadConfig } from "./modules/shared/config/config";
 
 function readConfig(): AppConfig | undefined {
-  const envFile = path.resolve(__dirname, "../.env");
+  const envFile = path.resolve(__dirname, "../../../.env");
   if (existsSync(envFile)) {
     process.loadEnvFile(envFile);
   }

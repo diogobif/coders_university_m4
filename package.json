@@ -19,7 +19,8 @@
     "infra:down": "docker compose down",
     "db:generate": "bun run --filter api db:generate",
     "db:migrate": "supabase migration up",
-    "prepare": "lefthook install"
+    "prepare": "lefthook install",
+    "env:setup": "cp env.example .env"
   },
   "devDependencies": {
     "@commitlint/cli": "21.3.0",
