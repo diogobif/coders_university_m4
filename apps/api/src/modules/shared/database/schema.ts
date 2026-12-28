@@ -1,7 +1,8 @@
-import { isNull, sql } from "drizzle-orm";
+import { and, isNull, sql } from "drizzle-orm";
 import {
   check,
   index,
+  integer,
   pgSchema,
   text,
   timestamp,
@@ -93,5 +94,31 @@ export const attempts = appSchema.table(
       table.createdAt,
     ),
     index("attempts_kind_created_at_index").on(table.kind, table.createdAt),
+  ],
+);
+
+/** Uploads and stored files. An upload is finished when `stored_at` is set. */
+export const files = appSchema.table(
+  "files",
+  {
+    // Chosen by the API, because the upload address is created first.
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    type: text("type", { enum: ["application/pdf", "text/markdown"] }).notNull(),
+    size: integer("size").notNull(),
+    createdAt,
+    addressExpiresAt: timestamp("address_expires_at", { withTimezone: true }).notNull(),
+    storedAt: timestamp("stored_at", { withTimezone: true }),
+    /** Set when an upload is replaced or refused, or its file deleted. The row stays for a while. */
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("files_one_active_upload_per_user")
+      .on(table.userId)
+      .where(and(isNull(table.storedAt), isNull(table.removedAt))!),
+    index("files_user_id_stored_at_index").on(table.userId, table.storedAt),
   ],
 );

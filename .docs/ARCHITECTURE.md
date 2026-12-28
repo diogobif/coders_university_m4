@@ -49,6 +49,7 @@ This repository is a TypeScript monorepo managed with Turborepo and Bun workspac
 - **Validation:** Zod
 - **Email:** `EmailService`, with the Mailtrap Sandbox in development and Resend in production (`.adrs/0008-email-service.md`)
 - **Background work:** `BackgroundTasks` runs work after the response, in the same process, such as sending password reset emails (`.adrs/0011-emails-after-the-response.md`)
+- **Files:** `StorageService`, with Supabase Storage in development and production and an in-memory version in tests
 - **Unit/integration tests:** Vitest
 - **E2E/API tests:** Supertest, with PGlite as an in-memory Postgres
 
@@ -56,7 +57,7 @@ This repository is a TypeScript monorepo managed with Turborepo and Bun workspac
 
 - **Hosting (target):** Vercel (web/api)
 - **Database:** PostgreSQL (Supabase local via `infra:up`, remote target TBD)
-- **File storage (planned):** Supabase Storage
+- **File storage:** Supabase Storage, in the private bucket `user-files`. The browser sends and downloads files with temporary addresses from the API (`.adrs/0012-file-storage.md`)
 - **Observability:** Grafana LGTM stack (logs, traces, metrics) — local `docker-compose.yml` (`grafana/otel-lgtm:0.44.0`), managed with `infra:up` / `infra:down`
 
 ## Architectural Principles
@@ -76,7 +77,7 @@ This repository is a TypeScript monorepo managed with Turborepo and Bun workspac
 
 ## Current State vs. Target State
 
-- **Current state:** One API (`apps/api`, Nest.js) and one web app (`apps/app`, React + Vite) with sign-up, account confirmation, sign-in, sign-out, password reset, sessions, and an empty private home page, a local LGTM Compose definition, and a local Supabase database. Decisions are recorded in `.adrs/`.
+- **Current state:** One API (`apps/api`, Nest.js) and one web app (`apps/app`, React + Vite) with sign-up, account confirmation, sign-in, sign-out, password reset, sessions, and an empty private home page, private file storage in the API (without a page yet), a local LGTM Compose definition, and a local Supabase database. Decisions are recorded in `.adrs/`.
 - **Target state:** Full product platform described in `BUSINESS.md` with agent management, external connectors, backend services, and observability.
 
 When implementing features, prefer decisions that move the codebase toward the target architecture without adding unnecessary complexity for the current scope.
