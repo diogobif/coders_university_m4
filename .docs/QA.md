@@ -7,8 +7,7 @@ Run the relevant checks before considering a task complete. If a command is not 
 - **Lint (fix):** `bun run code:fix`
 - **Lint (check-only alias):** `bun run lint`
 - **Format:** `bun run format`
-- **Type check:** `bun run types:check`
-- **Type check (compatibility alias):** `bun run check-types`
+- **Type check:** `bun run check-types`
 - **Unit + integration tests:** `bun run test`
 - **E2E tests:** `bun run test:e2e`
 - **Build:** `bun run build`
@@ -20,7 +19,7 @@ Root scripts (see `package.json`), executed across workspaces via Turborepo unle
 - `bun run code:fix` — OXLint with `--fix` across all workspaces (`turbo run code:fix`).
 - `bun run lint` — check-only OXLint across all workspaces (backward-compat alias).
 - `bun run format` — OXFmt formatting at the repository root (`oxfmt`).
-- `bun run types:check` — TypeScript checks (`turbo run check-types`); `bun run check-types` remains as a backward-compat alias.
+- `bun run check-types` — TypeScript checks (`turbo run check-types`).
 - `bun run test` — Vitest unit and component tests across workspaces.
 - `bun run test:e2e` — API tests with Supertest (`apps/api`) + browser tests with Playwright (`apps/app`).
 - `bun run build` — builds all apps/packages.

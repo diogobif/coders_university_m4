@@ -22,7 +22,7 @@ bun install
 bun run code:fix      # oxlint --fix across workspaces
 bun run lint          # check-only oxlint
 bun run format        # oxfmt
-bun run types:check   # TypeScript check (alias: check-types)
+bun run check-types   # TypeScript check
 bun run test          # Vitest unit/smoke tests
 bun run test:e2e      # Supertest + Playwright smoke tests
 bun run build         # build all apps

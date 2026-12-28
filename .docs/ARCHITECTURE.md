@@ -22,7 +22,7 @@ This repository is a TypeScript monorepo managed with Turborepo and Bun workspac
 - **Language:** TypeScript 7 (Go)
 - **Linting:** OXLint (`oxlint`, `--fix` for `code:fix`, check-only for `lint`)
 - **Formatting:** OXFmt (`oxfmt`)
-- **Git hooks:** Lefthook + lint-staged (`pre-commit`: OXLint/OXFmt on staged files; `pre-push`: `types:check` and `test`; `commit-msg`: commitlint with `@commitlint/config-conventional`)
+- **Git hooks:** Lefthook + lint-staged (`pre-commit`: OXLint/OXFmt on staged files; `pre-push`: `check-types` and `test`; `commit-msg`: commitlint with `@commitlint/config-conventional`)
 
 ### Frontend
 
