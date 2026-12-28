@@ -4,7 +4,7 @@ TypeScript monorepo managed with Bun workspaces and Turborepo for a platform of 
 
 ## Apps and Packages
 
-- `apps/api` — Nest.js API (`api`, port 4000); all endpoints are under `/api/v1`. Copy `apps/api/.env.example` to `.env` in the project root before starting it.
+- `apps/api` — Nest.js API (`api`, port 4000); all endpoints are under `/api/v1`. Run `bun run env:setup` to create `.env` in the project root, then fill in its empty values before starting it.
 - `apps/app` — React + Vite web app (`app`, port 5173); forwards `/api` to the API.
 - `@repo/typescript-config` — shared TypeScript configs.
 

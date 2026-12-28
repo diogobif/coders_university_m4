@@ -20,7 +20,7 @@
     "db:generate": "bun run --filter api db:generate",
     "db:migrate": "supabase migration up",
     "prepare": "lefthook install",
-    "env:setup": "cp env.example .env"
+    "env:setup": "test -f .env || cp .env.example .env"
   },
   "devDependencies": {
     "@commitlint/cli": "21.3.0",

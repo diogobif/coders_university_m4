@@ -34,7 +34,7 @@ Root scripts (see `package.json`), executed across workspaces via Turborepo unle
 - **Docker Desktop** daemon must be running for `infra:up`, `infra:down`, and Supabase local.
 - **Supabase CLI** is a development dependency (run it with `bunx supabase`). It is used for `supabase start`, `supabase stop`, `supabase status`, and `bun run db:migrate`.
 - Supabase local is intentionally **separate** from `infra:up/down`: start it with `supabase start` (API `54321`, DB `54322`, Studio `54323`, Mailpit `54324`) and stop it with `supabase stop`. Run `bun run db:migrate` (`supabase migration up`) after `supabase start` to apply local migrations in `supabase/migrations/`.
-- `.env` in the project root is required to run the API: copy `apps/api/.env.example` there and fill in the Mailtrap values. Automated tests do not need it.
+- `.env` in the project root is required to run the API: create it from `.env.example` with `bun run env:setup` and fill in the Mailtrap values. Automated tests do not need it.
 - Playwright Chromium must be installed once on the dev machine (`node apps/app/node_modules/@playwright/test/cli.js install chromium`, or `bunx playwright install chromium`).
 
 ## Notes
