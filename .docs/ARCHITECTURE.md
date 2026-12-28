@@ -55,7 +55,7 @@ This repository is a TypeScript monorepo managed with Turborepo and Bun workspac
 ### Infrastructure
 
 - **Hosting (target):** Vercel (web/api)
-- **Database:** PostgreSQL (Supabase local via `supabase start`, remote target TBD)
+- **Database:** PostgreSQL (Supabase local via `infra:up`, remote target TBD)
 - **File storage (planned):** Supabase Storage
 - **Observability:** Grafana LGTM stack (logs, traces, metrics) — local `docker-compose.yml` (`grafana/otel-lgtm:0.44.0`), managed with `infra:up` / `infra:down`
 

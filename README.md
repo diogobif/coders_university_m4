@@ -27,11 +27,10 @@ bun run test          # Vitest unit/smoke tests
 bun run test:e2e      # Supertest + Playwright smoke tests
 bun run build         # build all apps
 bun run dev           # start dev tasks
-bun run infra:up      # start local Grafana LGTM stack (docker compose)
-bun run infra:down    # stop local Grafana LGTM stack
-bunx supabase start   # start local Supabase
+bun run local:setup   # first-time setup: packages, .env, infrastructure, migrations
+bun run infra:up      # start local Grafana LGTM stack and Supabase
+bun run infra:down    # stop both; the local database is kept
 bun run db:migrate    # apply local Supabase migrations
-bunx supabase stop    # stop local Supabase
 ```
 
 See `.docs/ARCHITECTURE.md` and `.docs/QA.md` for full details.

@@ -14,13 +14,13 @@
     "check-types": "turbo run check-types",
     "test": "turbo run test",
     "test:e2e": "turbo run test:e2e",
-    "infra:up": "docker compose up -d",
-    "infra:down": "docker compose down",
+    "infra:up": "docker compose up -d && bunx supabase start",
+    "infra:down": "bunx supabase stop && docker compose down",
     "db:generate": "bun run --filter api db:generate",
     "db:migrate": "supabase migration up",
     "prepare": "lefthook install",
     "env:setup": "test -f .env || cp .env.example .env",
-    "local:setup": "bun install && bun run env:setup && bunx supabase start && bun run db:migrate"
+    "local:setup": "bun install && bun run env:setup && bun run infra:up && bun run db:migrate"
   },
   "devDependencies": {
     "@commitlint/cli": "21.3.0",
