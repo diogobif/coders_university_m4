@@ -4,14 +4,39 @@ const apiUrl = "http://127.0.0.1:4174";
 
 export const password = "correct horse 1";
 
-/** The path of the first confirmation link that the API "sent" to this address. */
-export async function confirmationPath(request: APIRequestContext, email: string) {
+/** Finds the first link to a page that the API "sent" to this address. */
+async function linkPath(request: APIRequestContext, email: string, page: string) {
   const response = await request.get(`${apiUrl}/test/emails`);
   const emails = (await response.json()) as { to: string; text: string }[];
-  const text = emails.find(({ to }) => to === email)?.text ?? "";
-  const path = /\/auth\/confirm-account\?token=[\w-]{43}/.exec(text)?.[0];
+  return emails
+    .filter(({ to }) => to === email)
+    .map(({ text }) => new RegExp(`/auth/${page}\\?token=[\\w-]{43}`).exec(text)?.[0])
+    .find((path) => path !== undefined);
+}
+
+export async function confirmationPath(request: APIRequestContext, email: string) {
+  const path = await linkPath(request, email, "confirm-account");
   expect(path).toBeDefined();
   return path!;
+}
+
+/** Waits for the link, because the API sends this email after it answers. */
+export async function resetPath(request: APIRequestContext, email: string) {
+  let path: string | undefined;
+  await expect
+    .poll(async () => (path = await linkPath(request, email, "reset-password")))
+    .toBeDefined();
+  return path!;
+}
+
+/** Asks for a reset link without the browser, from its own IP address. */
+export async function requestReset(request: APIRequestContext, email: string, ipAddress: string) {
+  const response = await request.post(`${apiUrl}/api/v1/auth/forgot-password`, {
+    headers: { "x-forwarded-for": ipAddress },
+    data: { email },
+  });
+  expect(response.status()).toBe(202);
+  return resetPath(request, email);
 }
 
 /** Signs up without the browser, from its own IP address, so that tests do not share a limit. */

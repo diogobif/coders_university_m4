@@ -1,12 +1,13 @@
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CircleAlertIcon } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { ApiError, postToApi } from "../shared/api";
-import { FocusedHeading } from "../shared/focused-heading";
+import { useLinkToken } from "./link-token";
+import { RejectedLink } from "./rejected-link";
 
 interface ConfirmAccountPageProps {
   token: string | undefined;
@@ -20,12 +21,7 @@ export function ConfirmAccountPage({
   removeTokenFromAddress,
   onConfirmed,
 }: ConfirmAccountPageProps) {
-  const [token] = useState(tokenInAddress);
-  useEffect(() => {
-    if (tokenInAddress !== undefined) {
-      removeTokenFromAddress();
-    }
-  }, [tokenInAddress, removeTokenFromAddress]);
+  const token = useLinkToken(tokenInAddress, removeTokenFromAddress);
 
   const confirm = useMutation({
     mutationFn: () => postToApi("/auth/confirm-account", { token }),
@@ -39,7 +35,13 @@ export function ConfirmAccountPage({
     token === undefined ||
     (confirm.error instanceof ApiError && confirm.error.code === "invalid_link")
   ) {
-    return <RejectedLink />;
+    return (
+      <RejectedLink otherwise="sign up again to get a new one">
+        <Button asChild size="lg">
+          <Link to="/auth/sign-up">Sign up again</Link>
+        </Button>
+      </RejectedLink>
+    );
   }
 
   return (
@@ -64,24 +66,6 @@ export function ConfirmAccountPage({
         ) : (
           "Confirm my account"
         )}
-      </Button>
-    </div>
-  );
-}
-
-function RejectedLink() {
-  return (
-    <div className="flex flex-col items-start gap-6">
-      <title>Link not accepted</title>
-      <div className="flex flex-col gap-2">
-        <FocusedHeading>This link doesn’t work</FocusedHeading>
-        <p className="text-muted-foreground">
-          It may be incomplete, expired, or already used. Open the link in your email again, or sign
-          up again to get a new one.
-        </p>
-      </div>
-      <Button asChild size="lg">
-        <Link to="/auth/sign-up">Sign up again</Link>
       </Button>
     </div>
   );

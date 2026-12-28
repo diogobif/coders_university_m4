@@ -8,15 +8,18 @@ export class DrizzleSessions implements Sessions {
   /** Pass a transaction to start a session together with other changes. */
   constructor(private readonly database: Database) {}
 
-  start(userId: string, session: StoredSession): Promise<void> {
+  start(userId: string, session: StoredSession, checkedPasswordHash?: string): Promise<boolean> {
     const { tokenHash, createdAt, expiresAt } = session;
     return this.database.transaction(async (transaction) => {
       // Sessions of the same user start one after the other, so the last one stays active.
-      await transaction
-        .select({ id: users.id })
+      const [user] = await transaction
+        .select({ passwordHash: users.passwordHash })
         .from(users)
         .where(eq(users.id, userId))
         .for("update");
+      if (checkedPasswordHash !== undefined && user?.passwordHash !== checkedPasswordHash) {
+        return false;
+      }
       await transaction
         .update(sessions)
         .set({ endedAt: createdAt, endReason: "replaced" })
@@ -30,6 +33,7 @@ export class DrizzleSessions implements Sessions {
           ),
         );
       await transaction.insert(sessions).values({ userId, tokenHash, createdAt, expiresAt });
+      return true;
     });
   }
 
@@ -74,6 +78,14 @@ export class DrizzleSessions implements Sessions {
       .update(sessions)
       .set({ endedAt, endReason: reason })
       .where(and(eq(sessions.tokenHash, tokenHash), isNull(sessions.endedAt)));
+  }
+
+  /** Ends every session of a user. Lock the user's row first, so that no session starts meanwhile. */
+  async endAll(userId: string, reason: "password_reset", endedAt: Date): Promise<void> {
+    await this.database
+      .update(sessions)
+      .set({ endedAt, endReason: reason })
+      .where(and(eq(sessions.userId, userId), isNull(sessions.endedAt)));
   }
 
   async extend(id: string, expiresAt: Date): Promise<boolean> {

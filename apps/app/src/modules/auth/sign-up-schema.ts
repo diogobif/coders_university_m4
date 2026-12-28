@@ -1,15 +1,8 @@
 import { z } from "zod";
 import { emailSchema } from "./email-schema";
-import { type PasswordProblem, passwordProblem } from "./password";
+import { newPasswordFields, passwordsMatch, passwordsMatchOptions } from "./new-password-schema";
 
 // The API checks the same rules in apps/api/src/modules/auth/interface/sign-up.schema.ts.
-const passwordMessages: Record<PasswordProblem, string> = {
-  too_short: "Use at least 8 characters.",
-  too_long: "Use a shorter password. Accents and emoji count as more than one character.",
-  no_letter: "Add at least one letter.",
-  no_number: "Add at least one number.",
-};
-
 function name(label: string) {
   return z
     .string()
@@ -24,19 +17,8 @@ export const signUpSchema = z
     firstName: name("first name"),
     lastName: name("last name"),
     email: emailSchema,
-    password: z.string().superRefine((value, context) => {
-      const problem = passwordProblem(value);
-      if (problem) {
-        context.addIssue({ code: "custom", message: passwordMessages[problem] });
-      }
-    }),
-    repeatPassword: z.string().min(1, "Repeat the password."),
+    ...newPasswordFields,
   })
-  .refine((input) => input.password === input.repeatPassword, {
-    path: ["repeatPassword"],
-    message: "The passwords don’t match.",
-    // Compare the passwords even when another field is invalid.
-    when: () => true,
-  });
+  .refine(passwordsMatch, passwordsMatchOptions);
 
 export type SignUpInput = z.infer<typeof signUpSchema>;

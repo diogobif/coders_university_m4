@@ -11,6 +11,7 @@ import { ApiError, postToApi } from "../shared/api";
 import { FocusedHeading } from "../shared/focused-heading";
 import { TextField } from "../shared/text-field";
 import { textLink } from "../shared/text-link";
+import { passwordHint } from "./new-password-schema";
 import { type SignUpInput, signUpSchema } from "./sign-up-schema";
 
 const emptyForm: SignUpInput = {
@@ -95,7 +96,7 @@ export function SignUpForm({ onSuccess }: { onSuccess: (email: string) => void }
             label="Password"
             type="password"
             autoComplete="new-password"
-            hint="8 to 72 characters, with at least one letter and one number."
+            hint={passwordHint}
             error={errors.password?.message}
             registration={form.register("password", { deps: ["repeatPassword"] })}
           />

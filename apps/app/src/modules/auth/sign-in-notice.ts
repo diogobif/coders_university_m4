@@ -1,7 +1,14 @@
 /** Messages that other pages can show on the sign-in page, through `?notice=`. */
 export const signInNotices = {
-  "signed-out-elsewhere":
-    "You were signed out because someone signed in to your account on another device or browser.",
+  "signed-out-elsewhere": {
+    message:
+      "You were signed out because someone signed in to your account on another device or browser.",
+    isSuccess: false,
+  },
+  "password-changed": {
+    message: "Your password was changed. Sign in with the new one.",
+    isSuccess: true,
+  },
 };
 
 export type SignInNotice = keyof typeof signInNotices;

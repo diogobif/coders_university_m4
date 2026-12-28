@@ -8,12 +8,14 @@ const input = { email: "ana@example.com", password: "secret" };
 describe("SignIn", () => {
   let account: AccountCredentials | undefined;
   let isBlocked: boolean;
+  let hasChangedPassword: boolean;
   let events: string[];
   let signIn: SignIn;
 
   beforeEach(() => {
     account = ana;
     isBlocked = false;
+    hasChangedPassword = false;
     events = [];
     const accounts: Pick<Accounts, "findCredentials"> = { findCredentials: async () => account };
     const attempts: Attempts = {
@@ -31,11 +33,12 @@ describe("SignIn", () => {
       },
     };
     const sessions: Pick<Sessions, "start"> = {
-      start: async (userId) => {
+      start: async (userId, _session, checkedPasswordHash) => {
         if (userId === "broken") {
           throw new Error("no database");
         }
-        events.push(`start ${userId}`);
+        events.push(`start ${userId} if ${checkedPasswordHash}`);
+        return !hasChangedPassword;
       },
     };
     signIn = new SignIn(accounts, attempts, hasher, sessions);
@@ -48,7 +51,7 @@ describe("SignIn", () => {
       "record sign_in ana@example.com",
       "compare with hash of secret",
       "clear sign_in ana@example.com",
-      "start ana",
+      "start ana if hash of secret",
     ]);
   });
 
@@ -56,6 +59,12 @@ describe("SignIn", () => {
     const result = await signIn.execute({ ...input, password: "wrong" }, "203.0.113.1");
     expect(result).toEqual({ outcome: "invalid_credentials" });
     expect(events).toEqual(["record sign_in ana@example.com", "compare with hash of secret"]);
+  });
+
+  it("starts no session when the password changed after it was checked", async () => {
+    hasChangedPassword = true;
+    const result = await signIn.execute(input, "203.0.113.1");
+    expect(result).toEqual({ outcome: "invalid_credentials" });
   });
 
   it("does the same work for an unknown email", async () => {

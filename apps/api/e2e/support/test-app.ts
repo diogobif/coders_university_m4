@@ -6,6 +6,7 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import { AppModule } from "../../src/app.module";
 import { configureApp } from "../../src/configure-app";
 import { loadConfig } from "../../src/modules/shared/config/config";
+import { BackgroundTasks } from "../../src/modules/shared/background/background-tasks";
 import type { Database } from "../../src/modules/shared/database/database";
 import { EMAIL_PROVIDER } from "../../src/modules/shared/email/email-provider";
 import type { FakeEmailProvider } from "../../src/modules/shared/email/fake-email-provider";
@@ -16,6 +17,8 @@ export interface TestApp {
   server: Server;
   database: Database;
   emails: FakeEmailProvider;
+  /** Waits for work that continues after a response, such as sending an email. */
+  finishBackgroundTasks: () => Promise<void>;
   close: () => Promise<void>;
 }
 
@@ -52,6 +55,7 @@ export async function startTestApp({
     server: app.getHttpServer() as Server,
     database: connection.database,
     emails: app.get<FakeEmailProvider>(EMAIL_PROVIDER),
+    finishBackgroundTasks: () => app.get(BackgroundTasks).finish(),
     close: () => app.close(),
   };
 }

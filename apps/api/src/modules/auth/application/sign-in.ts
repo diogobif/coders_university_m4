@@ -39,8 +39,11 @@ export class SignIn {
       await this.attempts.clear("sign_in", email);
       const session = createSession();
       const { token: _token, ...storedSession } = session;
-      await this.sessions.start(account.id, storedSession);
-      return { outcome: "signed_in", session };
+      const isStarted = await this.sessions.start(account.id, storedSession, account.passwordHash);
+      return isStarted
+        ? { outcome: "signed_in", session }
+        : // The password was reset while this one was being checked.
+          { outcome: "invalid_credentials" };
     } catch (error) {
       // The password was not found to be wrong, so the attempt should not count.
       await this.attempts.forget(attemptId);

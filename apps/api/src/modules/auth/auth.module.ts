@@ -1,10 +1,12 @@
 import { Module } from "@nestjs/common";
 import { APP_GUARD, Reflector } from "@nestjs/core";
+import { BackgroundTasks } from "../shared/background/background-tasks";
 import { APP_CONFIG, type AppConfig } from "../shared/config/config";
 import { DATABASE, type Database } from "../shared/database/database";
 import { EmailService } from "../shared/email/email.service";
 import { CheckSession } from "./application/check-session";
 import { ConfirmAccount } from "./application/confirm-account";
+import { ForgotPassword } from "./application/forgot-password";
 import {
   ACCOUNTS,
   type Accounts,
@@ -15,6 +17,7 @@ import {
   SESSIONS,
   type Sessions,
 } from "./application/ports";
+import { ResetPassword } from "./application/reset-password";
 import { SignIn } from "./application/sign-in";
 import { SignOut } from "./application/sign-out";
 import { SignUp } from "./application/sign-up";
@@ -23,6 +26,8 @@ import { DrizzleAccounts } from "./infrastructure/drizzle-accounts";
 import { DrizzleAttempts } from "./infrastructure/drizzle-attempts";
 import { DrizzleSessions } from "./infrastructure/drizzle-sessions";
 import { ConfirmAccountController } from "./interface/confirm-account.controller";
+import { ForgotPasswordController } from "./interface/forgot-password.controller";
+import { ResetPasswordController } from "./interface/reset-password.controller";
 import { SessionCookie } from "./interface/session-cookie";
 import { SessionController } from "./interface/session.controller";
 import { SessionGuard } from "./interface/session.guard";
@@ -36,6 +41,8 @@ import { SignUpController } from "./interface/sign-up.controller";
     ConfirmAccountController,
     SignInController,
     SignOutController,
+    ForgotPasswordController,
+    ResetPasswordController,
     SessionController,
   ],
   providers: [
@@ -80,6 +87,23 @@ import { SignUpController } from "./interface/sign-up.controller";
       provide: SignOut,
       inject: [SESSIONS],
       useFactory: (sessions: Sessions) => new SignOut(sessions),
+    },
+    {
+      provide: ForgotPassword,
+      inject: [ACCOUNTS, ATTEMPTS, EmailService, BackgroundTasks, APP_CONFIG],
+      useFactory: (
+        accounts: Accounts,
+        attempts: Attempts,
+        emails: EmailService,
+        background: BackgroundTasks,
+        config: AppConfig,
+      ) => new ForgotPassword(accounts, attempts, emails, background, config.webUrl),
+    },
+    {
+      provide: ResetPassword,
+      inject: [ACCOUNTS, PASSWORD_HASHER],
+      useFactory: (accounts: Accounts, hasher: PasswordHasher) =>
+        new ResetPassword(accounts, hasher),
     },
     {
       provide: ConfirmAccount,

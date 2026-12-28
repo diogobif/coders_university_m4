@@ -100,7 +100,7 @@ describe("routes", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it.each(["/", "/app", "/auth/sign-up", "/auth/sign-in"])(
+  it.each(["/", "/app", "/auth/sign-up", "/auth/sign-in", "/auth/forgot-password"])(
     "sends a signed-in user from %s home",
     async (path) => {
       session = anaSession;
@@ -486,6 +486,284 @@ describe("confirm account page", () => {
     const router = open(link);
     await findConfirmButton();
     expect(router.state.location.pathname).toBe("/auth/confirm-account");
+  });
+});
+
+async function submitForgotPassword(email: string) {
+  await screen.findByRole("heading", { level: 1, name: "Forgot your password?" });
+  fill({ Email: email });
+  fireEvent.click(screen.getByRole("button", { name: "Email me a link" }));
+}
+
+describe("forgot password page", () => {
+  it("is linked from the sign-in page and leads back to it", async () => {
+    const router = open("/auth/sign-in");
+    fireEvent.click(await screen.findByRole("link", { name: "Forgot my password" }));
+    const heading = await screen.findByRole("heading", { name: "Forgot your password?" });
+    expect(document.activeElement).toBe(heading);
+    expect(router.state.location.pathname).toBe("/auth/forgot-password");
+    fireEvent.click(screen.getByRole("link", { name: "Back to sign in" }));
+    await screen.findByRole("heading", { level: 1, name: "Sign in" });
+  });
+
+  it("sends the email and shows a next step that promises nothing about the account", async () => {
+    const request = respondWith(async () =>
+      Response.json({ status: "check_your_email" }, { status: 202 }),
+    );
+    open("/auth/forgot-password");
+    await submitForgotPassword("ana@example.com");
+    const heading = await screen.findByRole("heading", { level: 1, name: "Check your email" });
+    expect(document.activeElement).toBe(heading);
+    expect(screen.getByRole("main").textContent).toContain(
+      "If ana@example.com has an account, we sent it an email.",
+    );
+    const [url, init] = request.mock.calls[0]!;
+    expect(url).toBe("/api/v1/auth/forgot-password");
+    expect(JSON.parse(String(init?.body))).toEqual({ email: "ana@example.com" });
+  });
+
+  it.each(["", "ana@"])("rejects the email “%s” and sends nothing", async (email) => {
+    const request = respondWith(async () => Response.json({}));
+    open("/auth/forgot-password");
+    await submitForgotPassword(email);
+    await screen.findByText("Enter a valid email address.");
+    expect(describedBy("Email")).toContain("Enter a valid email address.");
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Email")));
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("shows an error that only the API found next to the field", async () => {
+    respondWith(async () =>
+      Response.json(
+        {
+          code: "validation_failed",
+          message: "Check the highlighted fields and try again.",
+          fields: { email: "The API refused it." },
+        },
+        { status: 400 },
+      ),
+    );
+    open("/auth/forgot-password");
+    await submitForgotPassword("ana@example.com");
+    await screen.findByText("The API refused it.");
+    expect(describedBy("Email")).toContain("The API refused it.");
+  });
+
+  it.each([
+    [
+      "too many attempts",
+      async () =>
+        Response.json(
+          { code: "too_many_attempts", message: "Too many attempts. Try again later." },
+          { status: 429 },
+        ),
+      "Too many attempts. Try again later.",
+    ],
+    [
+      "an API that cannot be reached",
+      networkFailure,
+      "We couldn’t reach the server. Check your connection and try again.",
+    ],
+  ])("explains %s and keeps the form", async (_name, response, message) => {
+    respondWith(response);
+    open("/auth/forgot-password");
+    await submitForgotPassword("ana@example.com");
+    expect((await screen.findByRole("alert")).textContent).toBe(message);
+    expect(screen.getByLabelText<HTMLInputElement>("Email").value).toBe("ana@example.com");
+  });
+
+  it("cannot be sent twice while waiting", async () => {
+    const request = respondWith(() => new Promise(() => undefined));
+    open("/auth/forgot-password");
+    await submitForgotPassword("ana@example.com");
+    const button = await screen.findByRole<HTMLButtonElement>("button", { name: "Sending…" });
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+});
+
+const resetLink = "/auth/reset-password?token=abc";
+const newPassword = { "New password": "another secret 2", "Repeat password": "another secret 2" };
+
+/** Accepts the link, and answers the form with `response`. */
+function acceptLink(response: () => Promise<Response> = networkFailure) {
+  const save = vi.fn<typeof fetch>(response);
+  const validate = respondWith(async () => Response.json({ status: "valid" }));
+  validate.mockImplementation((...call) =>
+    call[0] === "/api/v1/auth/reset-password/validate"
+      ? Promise.resolve(Response.json({ status: "valid" }))
+      : save(...call),
+  );
+  return { save, validate };
+}
+
+async function submitNewPassword(values: Partial<typeof newPassword> = newPassword) {
+  await screen.findByRole("heading", { level: 1, name: "Set a new password" });
+  fill(values);
+  fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+}
+
+const leadsToNewLink = { hasFocus: true, newLink: "/auth/forgot-password", hasForm: false };
+
+/** Waits for the page that explains a rejected link, and describes it. */
+async function rejectedLink() {
+  const heading = await screen.findByRole("heading", { name: "This link doesn’t work" });
+  return {
+    hasFocus: document.activeElement === heading,
+    newLink: screen.getByRole("link", { name: "Request a new link" }).getAttribute("href"),
+    hasForm: screen.queryByLabelText("New password") !== null,
+  };
+}
+
+describe("reset password page", () => {
+  it("checks the link, and removes the token from the address", async () => {
+    const { save, validate } = acceptLink();
+    const router = open(resetLink);
+    const heading = await screen.findByRole("heading", { level: 1, name: "Set a new password" });
+    expect(document.activeElement).toBe(heading);
+    await waitFor(() => expect(router.state.location.href).toBe("/auth/reset-password"));
+    expect(router.history.length).toBe(1);
+    screen.getByRole("heading", { level: 1, name: "Set a new password" });
+
+    expect(validate).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(validate.mock.calls[0]![1]?.body))).toEqual({ token: "abc" });
+    expect(save).not.toHaveBeenCalled();
+    for (const label of Object.keys(newPassword)) {
+      expect(screen.getByLabelText(label).getAttribute("autocomplete")).toBe("new-password");
+    }
+  });
+
+  it("says that the link is being checked", async () => {
+    respondWith(() => new Promise(() => undefined));
+    open(resetLink);
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Checking your link…"));
+    expect(screen.queryByLabelText("New password")).toBeNull();
+  });
+
+  it("changes the password and leads to the sign-in page with a message", async () => {
+    session = anaSession;
+    const { save } = acceptLink(async () => {
+      session = noSession;
+      return Response.json({ status: "password_changed" });
+    });
+    const router = open(resetLink);
+    router.queryClient.setQueryData(["agents"], ["private"]);
+    await submitNewPassword();
+
+    const heading = await screen.findByRole("heading", { level: 1, name: "Sign in" });
+    expect(document.activeElement).toBe(heading);
+    expect(screen.getByRole("status").textContent).toBe(
+      "Your password was changed. Sign in with the new one.",
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    await waitFor(() => expect(router.state.location.href).toBe("/auth/sign-in"));
+    expect(router.history.length).toBe(1);
+    await waitFor(() => expect(router.queryClient.getQueryData(["agents"])).toBeUndefined());
+
+    expect(save).toHaveBeenCalledTimes(1);
+    const [url, init] = save.mock.calls[0]!;
+    expect(url).toBe("/api/v1/auth/reset-password");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      token: "abc",
+      password: "another secret 2",
+      repeatPassword: "another secret 2",
+    });
+  });
+
+  it("lets the user correct the form without a new link", async () => {
+    const { save } = acceptLink(async () => Response.json({ status: "password_changed" }));
+    open(resetLink);
+    await submitNewPassword({ "New password": "12345678", "Repeat password": "other" });
+    await screen.findByText("Add at least one letter.");
+    expect(describedBy("New password")).toContain("Add at least one letter.");
+    expect(describedBy("Repeat password")).toContain("The passwords don’t match.");
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("New password")));
+    expect(save).not.toHaveBeenCalled();
+
+    await submitNewPassword();
+    await screen.findByRole("heading", { level: 1, name: "Sign in" });
+  });
+
+  it("shows an error that only the API found next to its field", async () => {
+    acceptLink(async () =>
+      Response.json(
+        {
+          code: "validation_failed",
+          message: "Check the highlighted fields and try again.",
+          fields: { password: "The API refused it." },
+        },
+        { status: 400 },
+      ),
+    );
+    open(resetLink);
+    await submitNewPassword();
+    await screen.findByText("The API refused it.");
+    expect(describedBy("New password")).toContain("The API refused it.");
+  });
+
+  it("explains a rejected link", async () => {
+    respondWith(invalidLink);
+    open(resetLink);
+    expect(await rejectedLink()).toEqual(leadsToNewLink);
+  });
+
+  it("explains a link that stopped working while the form was open", async () => {
+    acceptLink(invalidLink);
+    open(resetLink);
+    await submitNewPassword();
+    expect(await rejectedLink()).toEqual(leadsToNewLink);
+  });
+
+  it.each(["/auth/reset-password", "/auth/reset-password?token="])(
+    "explains the missing token in %s",
+    async (path) => {
+      const request = respondWith(networkFailure);
+      open(path);
+      expect(await rejectedLink()).toEqual(leadsToNewLink);
+      expect(request).not.toHaveBeenCalled();
+    },
+  );
+
+  it("can check the link again when the API could not be reached", async () => {
+    respondWith(networkFailure);
+    open(resetLink);
+    const heading = await screen.findByRole("heading", { name: "We couldn’t check your link" });
+    expect(document.activeElement).toBe(heading);
+    screen.getByText("We couldn’t reach the server. Check your connection and try again.");
+    acceptLink();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByRole("heading", { name: "Set a new password" });
+  });
+
+  it("keeps the form when the API cannot be reached", async () => {
+    acceptLink(networkFailure);
+    open(resetLink);
+    await submitNewPassword();
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "We couldn’t reach the server. Check your connection and try again.",
+    );
+    expect(screen.getByLabelText<HTMLInputElement>("New password").value).toBe("another secret 2");
+  });
+
+  it("cannot be sent twice while waiting", async () => {
+    const { save } = acceptLink(() => new Promise(() => undefined));
+    open(resetLink);
+    await submitNewPassword();
+    const button = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Changing password…",
+    });
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens for a signed-in user", async () => {
+    session = anaSession;
+    acceptLink();
+    const router = open(resetLink);
+    await screen.findByRole("heading", { name: "Set a new password" });
+    expect(router.state.location.pathname).toBe("/auth/reset-password");
   });
 });
 

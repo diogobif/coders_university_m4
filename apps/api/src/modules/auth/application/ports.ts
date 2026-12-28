@@ -22,21 +22,42 @@ export interface AccountCredentials {
 
 export type SaveResult = { outcome: "saved" } | { outcome: "already_confirmed"; firstName: string };
 
+/** The link an account needs: only a confirmed account can reset its password. */
+export interface AccountLink {
+  purpose: "confirm_account" | "reset_password";
+  firstName: string;
+}
+
+/** The token itself is never stored. */
+export type StoredEmailToken = Pick<NewEmailToken, "tokenHash" | "expiresAt">;
+
 export interface Accounts {
   /**
    * Creates the account, or replaces it and its confirmation token when it was never confirmed.
    * A confirmed account is not changed.
    */
-  saveUnconfirmed(
-    account: UnconfirmedAccount,
-    token: Pick<NewEmailToken, "tokenHash" | "expiresAt">,
-  ): Promise<SaveResult>;
+  saveUnconfirmed(account: UnconfirmedAccount, token: StoredEmailToken): Promise<SaveResult>;
+
+  /**
+   * Stores the token for the link that the account needs, in place of the earlier one. Changes
+   * nothing else. Returns undefined when the email has no account.
+   */
+  replaceEmailToken(email: string, token: StoredEmailToken): Promise<AccountLink | undefined>;
 
   /**
    * Uses up a confirmation token, confirms its account, and starts the session, all or nothing.
    * Returns false when the token does not exist or has expired.
    */
   confirm(tokenHash: string, session: StoredSession): Promise<boolean>;
+
+  /** Whether a reset token exists and has not expired. */
+  canResetPassword(tokenHash: string, now: Date): Promise<boolean>;
+
+  /**
+   * Uses up a reset token, changes the password, and ends the user's sessions, all or nothing.
+   * Returns false when the token does not exist or has expired.
+   */
+  resetPassword(tokenHash: string, passwordHash: string, now: Date): Promise<boolean>;
 
   findCredentials(email: string): Promise<AccountCredentials | undefined>;
 }
@@ -50,8 +71,11 @@ export interface ActiveSession {
 }
 
 export interface Sessions {
-  /** Starts a session and ends the user's earlier one as replaced. */
-  start(userId: string, session: StoredSession): Promise<void>;
+  /**
+   * Starts a session and ends the user's earlier one as replaced. After checking a password, pass
+   * its hash: if the password changed in the meantime, nothing happens and the result is false.
+   */
+  start(userId: string, session: StoredSession, checkedPasswordHash?: string): Promise<boolean>;
   /** Finds a session that has not ended or expired. */
   findActive(tokenHash: string, now: Date): Promise<(ActiveSession & SessionTimes) | undefined>;
   /** Whether the session ended because the user started another one. */
