@@ -1,0 +1,5 @@
+interface:
+  display_name: "Orchestrate Me"
+  short_description: "Implement a range of specs with parallel subagents"
+policy:
+  allow_implicit_invocation: false

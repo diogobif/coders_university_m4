@@ -12,7 +12,11 @@ These rules always apply:
 - Never commit to or push `main`.
 - Never use `--no-verify`, `--force`, `--force-with-lease`, `--amend`, or a rebase.
 - Never open a pull request, merge, create a remote, or change git credentials.
-- Before approval, run only commands that read. Do not stage files or create a branch.
+- Before approval (except in orchestrated mode), run only commands that read. Do not stage files or create a branch.
+
+## Orchestrated mode
+
+Use this mode only when `implement-me` runs in its own orchestrated mode. The user approved local commits when launching the range, and approves the pushes later. Follow steps 1, 2, and 4 on the current branch, skip the approval in step 5, then commit as in step 6 without pushing. If a file must be held back or a hook fails and the cause is unclear, do not commit; report it to the orchestrator.
 
 ## 1. Inspect
 

@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Light theme only: shadcn/ui's dark styles must not follow the system setting. */
+@custom-variant dark (&:is(.dark *));
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -13,7 +16,9 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
   --color-border: var(--border);
+  --color-input: var(--input);
   --color-ring: var(--ring);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -36,7 +41,9 @@
   --muted-foreground: #4e5c66;
   --accent: #c5dedd;
   --accent-foreground: #1f2a33;
+  --destructive: #a3261d;
   --border: #eddcd2;
+  --input: #7c8b96;
   --ring: #4b87ad;
 }
 

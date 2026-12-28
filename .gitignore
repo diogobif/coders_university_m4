@@ -46,6 +46,10 @@ yarn-error.log*
 !/.agents/skills/implement-me/
 !/.agents/skills/commit-and-push/
 !/.agents/skills/breakdown-specs/
+!/.agents/skills/orchestrate-me/
 
 # Local links into .agents/skills
 /.claude/skills/
+
+# Working copies created by orchestrate-me
+/.claude/worktrees/

@@ -1,6 +1,9 @@
 {
   "extends": "@repo/typescript-config/node",
   "compilerOptions": {
+    "lib": ["ES2023"],
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
     "outDir": "dist",
     "rootDir": ".",
     "noEmit": true

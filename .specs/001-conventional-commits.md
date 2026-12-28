@@ -1,6 +1,6 @@
 # Conventional Commits Enforcement
 
-Status: Approved
+Status: Implemented
 Source: User request on 2026-12-27: "configure commitlint to run on the commit messages. we should use conventional-commits for the commit messages". Refined through an interview on the same day. A first implementation was made before this spec existed; it is the current state described under Context.
 
 ## Scope

@@ -17,6 +17,7 @@
     "test:e2e": "turbo run test:e2e",
     "infra:up": "docker compose up -d",
     "infra:down": "docker compose down",
+    "db:generate": "bun run --filter api db:generate",
     "db:migrate": "supabase migration up",
     "prepare": "lefthook install"
   },

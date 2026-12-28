@@ -1,6 +1,6 @@
 # Foundation Bootstrap (API + App + Local Infra)
 
-Status: Approved
+Status: Implemented
 Source: `.specs/000-foundation.md` original Template spec, `.docs/ARCHITECTURE.md`, `.docs/QA.md`, and user-confirmed decisions after rolling back the first foundation attempt.
 
 ## Scope

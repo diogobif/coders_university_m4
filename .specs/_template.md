@@ -1,12 +1,12 @@
 <!--
 Copy this file to .specs/[kebab-case-name].md and replace the guidance below with concrete content.
 Keep all sections; when a section does not apply, write "N/A" with a short reason.
-Remove the Status placeholder and set Draft | Refined | Approved.
+Remove the Status placeholder and set Draft | Refined | Approved. implement-me sets Implemented once every check passes.
 -->
 
 # [Feature Name]
 
-Status: Draft | Refined | Approved
+Status: Draft | Refined | Approved | Implemented
 Source: [prompt, issue, or conversation]
 
 ## Scope
