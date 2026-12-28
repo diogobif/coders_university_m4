@@ -80,10 +80,11 @@ describe("private endpoints (e2e)", () => {
     expect((await get("/auth/session", `session=${token}`).expect(401)).body).toEqual(notSignedIn);
   });
 
-  it("refuses a session that has ended", async () => {
+  it("refuses a session that was replaced, and says so", async () => {
     const { token } = await signedIn();
     await test.database.update(sessions).set({ endedAt: new Date(), endReason: "replaced" });
-    expect((await get("/auth/session", `session=${token}`).expect(401)).body).toEqual(notSignedIn);
+    const response = await get("/auth/session", `session=${token}`).expect(401);
+    expect(response.body).toEqual({ code: "session_replaced", message: expect.any(String) });
   });
 
   it("extends a session that is used, and sends the cookie again", async () => {

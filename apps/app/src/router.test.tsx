@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "./modules/shared/api";
 import { createAppRouter } from "./router";
 
 function open(path: string) {
@@ -13,7 +14,7 @@ function open(path: string) {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return router;
+  return Object.assign(router, { queryClient });
 }
 
 const valid = {
@@ -24,12 +25,24 @@ const valid = {
   "Repeat password": "correct horse 1",
 };
 
-async function submit(values: Partial<typeof valid>) {
-  await screen.findByRole("heading", { level: 1, name: "Create your account" });
+function fill(values: Record<string, string>) {
   for (const [label, value] of Object.entries(values)) {
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
   }
+}
+
+async function submit(values: Partial<typeof valid>) {
+  await screen.findByRole("heading", { level: 1, name: "Create your account" });
+  fill(values);
   fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+}
+
+const credentials = { Email: "ana@example.com", Password: "correct horse 1" };
+
+async function submitSignIn(values: Partial<typeof credentials> = credentials) {
+  await screen.findByRole("heading", { level: 1, name: "Sign in" });
+  fill(values);
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 }
 
 /** Checks that the field is marked invalid, and returns the text it is described by. */
@@ -44,6 +57,14 @@ function describedBy(label: string) {
 
 const noSession = async () =>
   Response.json({ code: "not_signed_in", message: "You’re not signed in." }, { status: 401 });
+/** Like the API, gives the reason once: it also deletes the cookie. */
+const replacedSession = async () => {
+  session = noSession;
+  return Response.json(
+    { code: "session_replaced", message: "You were signed out." },
+    { status: 401 },
+  );
+};
 const anaSession = async () =>
   Response.json({ user: { firstName: "Ana", lastName: "Silva", email: "ana@example.com" } });
 const networkFailure = () => Promise.reject(new TypeError("fetch failed"));
@@ -72,18 +93,22 @@ afterEach(() => {
 });
 
 describe("routes", () => {
-  it.each(["/", "/app", "/app/missing"])("sends a visitor from %s to sign up", async (path) => {
+  it.each(["/", "/app", "/app/missing"])("sends a visitor from %s to sign in", async (path) => {
     const router = open(path);
-    await screen.findByRole("heading", { level: 1, name: "Create your account" });
-    expect(router.state.location.pathname).toBe("/auth/sign-up");
+    await screen.findByRole("heading", { level: 1, name: "Sign in" });
+    expect(router.state.location.href).toBe("/auth/sign-in");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it.each(["/", "/app", "/auth/sign-up"])("sends a signed-in user from %s home", async (path) => {
-    session = anaSession;
-    const router = open(path);
-    await screen.findByRole("heading", { level: 1, name: "Welcome, Ana" });
-    expect(router.state.location.pathname).toBe("/app");
-  });
+  it.each(["/", "/app", "/auth/sign-up", "/auth/sign-in"])(
+    "sends a signed-in user from %s home",
+    async (path) => {
+      session = anaSession;
+      const router = open(path);
+      await screen.findByRole("heading", { level: 1, name: "Welcome, Ana" });
+      expect(router.state.location.pathname).toBe("/app");
+    },
+  );
 
   it("shows nothing private while the session is being checked", async () => {
     session = async () => {
@@ -136,6 +161,241 @@ describe("routes", () => {
     const router = open("/app/missing");
     await screen.findByRole("heading", { level: 1, name: "Page not found" });
     expect(router.state.location.pathname).toBe("/app/missing");
+  });
+});
+
+const notice = /signed out because someone signed in to your account on another device/;
+
+describe("sign-in page", () => {
+  it("signs in and opens the home page", async () => {
+    const request = respondWith(async () => {
+      session = anaSession;
+      return Response.json({ status: "signed_in" });
+    });
+    const router = open("/auth/sign-in");
+    await submitSignIn();
+    const heading = await screen.findByRole("heading", { level: 1, name: "Welcome, Ana" });
+    expect(document.activeElement).toBe(heading);
+    expect(router.state.location.pathname).toBe("/app");
+    const [url, init] = request.mock.calls[0]!;
+    expect(url).toBe("/api/v1/auth/sign-in");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      email: "ana@example.com",
+      password: "correct horse 1",
+    });
+  });
+
+  it("works with password managers", async () => {
+    open("/auth/sign-in");
+    await screen.findByRole("heading", { level: 1, name: "Sign in" });
+    expect(screen.getByLabelText("Email").getAttribute("autocomplete")).toBe("username");
+    const password = screen.getByLabelText("Password");
+    expect(password.getAttribute("autocomplete")).toBe("current-password");
+    expect(password.getAttribute("type")).toBe("password");
+  });
+
+  it("shows every error next to its field and sends nothing", async () => {
+    const request = respondWith(async () => Response.json({}));
+    open("/auth/sign-in");
+    await submitSignIn({ Email: "ana@" });
+    await screen.findByText("Enter your password.");
+    expect(describedBy("Email")).toContain("Enter a valid email address.");
+    expect(describedBy("Password")).toContain("Enter your password.");
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Email")));
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [401, "invalid_credentials", "The email or password is incorrect."],
+    [429, "too_many_attempts", "Too many attempts. Try again later."],
+  ])("shows the API's message for status %i and keeps the form", async (status, code, message) => {
+    respondWith(async () => Response.json({ code, message }, { status }));
+    const router = open("/auth/sign-in");
+    await submitSignIn();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(message);
+    expect(alert.querySelector("a")).toBeNull();
+    expect(screen.getByLabelText<HTMLInputElement>("Email").value).toBe("ana@example.com");
+    expect(router.state.location.pathname).toBe("/auth/sign-in");
+  });
+
+  it("leads an unconfirmed user to a new link", async () => {
+    respondWith(async () =>
+      Response.json(
+        { code: "account_not_confirmed", message: "Confirm your email before you sign in." },
+        { status: 403 },
+      ),
+    );
+    open("/auth/sign-in");
+    await submitSignIn();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Confirm your email before you sign in.");
+    expect(alert.querySelector("a")?.getAttribute("href")).toBe("/auth/sign-up");
+  });
+
+  it("explains what to do when the API cannot be reached", async () => {
+    open("/auth/sign-in");
+    await submitSignIn();
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "We couldn’t reach the server. Check your connection and try again.",
+    );
+  });
+
+  it("cannot be sent twice while waiting", async () => {
+    const request = respondWith(() => new Promise(() => undefined));
+    open("/auth/sign-in");
+    await submitSignIn();
+    const button = await screen.findByRole<HTMLButtonElement>("button", { name: "Signing in…" });
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("is linked with the sign-up page in both directions", async () => {
+    const router = open("/auth/sign-in");
+    fireEvent.click(await screen.findByRole("link", { name: "Create an account" }));
+    await screen.findByRole("heading", { level: 1, name: "Create your account" });
+    fireEvent.click(screen.getByRole("link", { name: "Sign in" }));
+    await screen.findByRole("heading", { level: 1, name: "Sign in" });
+    expect(router.state.location.pathname).toBe("/auth/sign-in");
+  });
+
+  it.each(["/app", "/auth/sign-in"])(
+    "explains once, from %s, that the account was used elsewhere",
+    async (path) => {
+      session = replacedSession;
+      const router = open(path);
+      expect((await screen.findByRole("alert")).textContent).toMatch(notice);
+      await waitFor(() => expect(router.state.location.href).toBe("/auth/sign-in"));
+      expect(router.history.length).toBe(1);
+      expect(screen.getByRole("alert").textContent).toMatch(notice);
+
+      cleanup();
+      open(router.state.location.href);
+      await screen.findByRole("heading", { level: 1, name: "Sign in" });
+      expect(screen.queryByRole("alert")).toBeNull();
+    },
+  );
+
+  it("still signs in when the API keeps saying that the session was replaced", async () => {
+    session = async () =>
+      Response.json({ code: "session_replaced", message: "You were signed out." }, { status: 401 });
+    respondWith(async () => {
+      session = anaSession;
+      return Response.json({ status: "signed_in" });
+    });
+    const router = open("/app");
+    await submitSignIn();
+    await screen.findByRole("heading", { level: 1, name: "Welcome, Ana" });
+    expect(router.state.location.pathname).toBe("/app");
+  });
+
+  it("ignores a notice that it does not know", async () => {
+    const router = open("/auth/sign-in?notice=Call+555-0100");
+    await screen.findByRole("heading", { level: 1, name: "Sign in" });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(router.state.location.pathname).toBe("/auth/sign-in");
+  });
+});
+
+const signedOut = async () => {
+  session = noSession;
+  return new Response(null, { status: 204 });
+};
+
+async function openHome() {
+  const router = open("/app");
+  await screen.findByRole("heading", { level: 1, name: "Welcome, Ana" });
+  return router;
+}
+
+function changePage(type: "pagehide" | "pageshow") {
+  fireEvent(window, Object.assign(new Event(type), { persisted: true }));
+}
+
+describe("private area", () => {
+  beforeEach(() => {
+    session = anaSession;
+  });
+
+  it("signs out, forgets private data, and leads to the sign-in page", async () => {
+    const request = respondWith(signedOut);
+    const router = await openHome();
+    router.queryClient.setQueryData(["agents"], ["private"]);
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+
+    const heading = await screen.findByRole("heading", { level: 1, name: "Sign in" });
+    expect(document.activeElement).toBe(heading);
+    expect(request.mock.calls[0]![0]).toBe("/api/v1/auth/sign-out");
+    expect(router.state.location.href).toBe("/auth/sign-in");
+    expect(router.history.length).toBe(1);
+    expect(router.queryClient.getQueryData(["agents"])).toBeUndefined();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("stays signed in and says so when signing out fails", async () => {
+    await openHome();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "We couldn’t reach the server.",
+    );
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Sign out" }).disabled).toBe(
+      false,
+    );
+  });
+
+  it("checks the session again when the window regains focus", async () => {
+    await openHome();
+    session = replacedSession;
+    fireEvent.focus(window);
+    expect((await screen.findByRole("alert")).textContent).toMatch(notice);
+  });
+
+  it("keeps the page when that check cannot reach the API", async () => {
+    await openHome();
+    const failing = vi.fn<typeof session>(networkFailure);
+    session = failing;
+    fireEvent.focus(window);
+    await waitFor(() => expect(failing).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    screen.getByRole("heading", { level: 1, name: "Welcome, Ana" });
+  });
+
+  it("shows the new user when another tab changed the account", async () => {
+    await openHome();
+    session = async () =>
+      Response.json({ user: { firstName: "Bia", lastName: "Souza", email: "bia@example.com" } });
+    fireEvent.focus(window);
+    await screen.findByRole("heading", { level: 1, name: "Welcome, Bia" });
+    expect(screen.queryByText("Welcome, Ana")).toBeNull();
+  });
+
+  it("hides a page restored by the back button until the session is checked", async () => {
+    await openHome();
+    changePage("pagehide");
+    expect(screen.queryByRole("heading", { name: "Welcome, Ana" })).toBeNull();
+    changePage("pageshow");
+    await screen.findByRole("heading", { level: 1, name: "Welcome, Ana" });
+
+    changePage("pagehide");
+    session = noSession;
+    changePage("pageshow");
+    expect(screen.queryByRole("heading", { name: "Welcome, Ana" })).toBeNull();
+    await screen.findByRole("heading", { level: 1, name: "Sign in" });
+  });
+
+  it.each([
+    ["session_replaced", true],
+    ["not_signed_in", false],
+  ])("leaves when any private request answers 401 %s", async (code, isExplained) => {
+    const router = await openHome();
+    session = noSession;
+    const error = new ApiError(code, "You’re not signed in.", 401);
+    await router.queryClient
+      .fetchQuery({ queryKey: ["agents"], queryFn: () => Promise.reject(error) })
+      .catch(() => undefined);
+    await screen.findByRole("heading", { level: 1, name: "Sign in" });
+    expect(screen.queryByRole("alert") !== null).toBe(isExplained);
   });
 });
 

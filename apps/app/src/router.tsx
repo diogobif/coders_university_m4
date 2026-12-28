@@ -1,20 +1,41 @@
-import type { QueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
   redirect,
   type RouterHistory,
+  useNavigate,
 } from "@tanstack/react-router";
 import { useCallback } from "react";
 import { ConfirmAccountPage } from "./modules/auth/confirm-account-page";
-import { sessionQuery } from "./modules/auth/session";
+import { PrivateLayout } from "./modules/auth/private-layout";
+import { isSignedOutError, sessionQuery, wasReplaced } from "./modules/auth/session";
+import { parseSignInNotice, type SignInNotice } from "./modules/auth/sign-in-notice";
+import { SignInPage } from "./modules/auth/sign-in-page";
 import { SignUpPage } from "./modules/auth/sign-up-page";
 import { HomePage } from "./modules/home/home-page";
 import { ErrorPage } from "./modules/shared/error-page";
 import { Layout } from "./modules/shared/layout";
 import { LoadingPage } from "./modules/shared/loading-page";
 import { NotFoundPage } from "./modules/shared/not-found-page";
+
+/** Where the private area sends someone without an active session. */
+function signInPage(isReplaced: boolean) {
+  const search: { notice?: SignInNotice } = isReplaced ? { notice: "signed-out-elsewhere" } : {};
+  return { to: "/auth/sign-in", search, replace: true } as const;
+}
+
+/** Opens the private area for a session that has just started. */
+function useOpenHome() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  return useCallback(() => {
+    // Nothing of an earlier user or session may stay.
+    queryClient.removeQueries();
+    return navigate({ to: "/app", replace: true });
+  }, [navigate, queryClient]);
+}
 
 const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Layout,
@@ -35,10 +56,11 @@ const visitorRoute = createRoute({
   id: "visitor",
   beforeLoad: async ({ context }) => {
     // When the check fails, the page still opens.
-    const user = await context.queryClient.fetchQuery(sessionQuery).catch(() => null);
-    if (user) {
+    const session = await context.queryClient.fetchQuery(sessionQuery).catch(() => null);
+    if (session?.user) {
       throw redirect({ to: "/app", replace: true });
     }
+    return { wasReplaced: session?.wasReplaced ?? false };
   },
 });
 
@@ -46,6 +68,31 @@ const signUpRoute = createRoute({
   getParentRoute: () => visitorRoute,
   path: "/auth/sign-up",
   component: SignUpPage,
+});
+
+const signInRoute = createRoute({
+  getParentRoute: () => visitorRoute,
+  path: "/auth/sign-in",
+  validateSearch: ({ notice }: Record<string, unknown>): { notice?: SignInNotice } => ({
+    notice: parseSignInNotice(notice),
+  }),
+  component: function SignInRoute() {
+    const { notice } = signInRoute.useSearch();
+    // Someone who opens this page directly after being replaced learns the reason here.
+    const { wasReplaced: isReplaced } = signInRoute.useRouteContext();
+    const navigate = signInRoute.useNavigate();
+    const removeNotice = useCallback(
+      () => void navigate({ to: "/auth/sign-in", search: {}, replace: true }),
+      [navigate],
+    );
+    return (
+      <SignInPage
+        notice={notice ?? (isReplaced ? "signed-out-elsewhere" : undefined)}
+        removeNoticeFromAddress={removeNotice}
+        onSignedIn={useOpenHome()}
+      />
+    );
+  },
 });
 
 const confirmAccountRoute = createRoute({
@@ -61,7 +108,7 @@ const confirmAccountRoute = createRoute({
       () => void navigate({ to: "/auth/confirm-account", search: {}, replace: true }),
       [navigate],
     );
-    const openHome = useCallback(() => navigate({ to: "/app", replace: true }), [navigate]);
+    const openHome = useOpenHome();
     return (
       <ConfirmAccountPage
         token={token}
@@ -77,11 +124,25 @@ const privateRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/app",
   beforeLoad: async ({ context }) => {
-    const user = await context.queryClient.fetchQuery(sessionQuery);
+    const { user, wasReplaced: isReplaced } = await context.queryClient.fetchQuery(sessionQuery);
     if (!user) {
-      throw redirect({ to: "/auth/sign-up", replace: true });
+      context.queryClient.removeQueries();
+      throw redirect(signInPage(isReplaced));
     }
     return { user };
+  },
+  component: function PrivateRouteLayout() {
+    const { user } = privateRoute.useRouteContext();
+    const navigate = privateRoute.useNavigate();
+    const queryClient = useQueryClient();
+    const leave = useCallback(
+      (isReplaced: boolean) => {
+        queryClient.removeQueries();
+        return navigate(signInPage(isReplaced));
+      },
+      [navigate, queryClient],
+    );
+    return <PrivateLayout email={user.email} onSignedOut={leave} />;
   },
   errorComponent: ErrorPage,
 });
@@ -104,18 +165,37 @@ const unknownPrivateRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   startRoute,
-  visitorRoute.addChildren([signUpRoute]),
+  visitorRoute.addChildren([signUpRoute, signInRoute]),
   confirmAccountRoute,
   privateRoute.addChildren([homeRoute, unknownPrivateRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {
-  return createRouter({
+  const router = createRouter({
     routeTree,
     context: { queryClient },
     defaultPendingComponent: LoadingPage,
     ...(history && { history }),
   });
+
+  // Any private request can find out that the session has ended.
+  const leaveWhenSignedOut = (error: unknown) => {
+    if (isSignedOutError(error) && router.latestLocation.pathname.startsWith("/app")) {
+      queryClient.removeQueries();
+      void router.navigate(signInPage(wasReplaced(error)));
+    }
+  };
+  queryClient.getQueryCache().subscribe((event) => {
+    if (event.type === "updated" && event.action.type === "error") {
+      leaveWhenSignedOut(event.action.error);
+    }
+  });
+  queryClient.getMutationCache().subscribe((event) => {
+    if (event.type === "updated" && event.action.type === "error") {
+      leaveWhenSignedOut(event.action.error);
+    }
+  });
+  return router;
 }
 
 declare module "@tanstack/react-router" {

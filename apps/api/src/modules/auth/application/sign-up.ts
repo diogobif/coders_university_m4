@@ -1,6 +1,6 @@
 import type { EmailService } from "../../shared/email/email.service";
 import { createEmailToken } from "../domain/email-token";
-import type { Accounts, PasswordHasher, SignUpAttempts } from "./ports";
+import type { Accounts, Attempts, PasswordHasher } from "./ports";
 import { accountExistsEmail, confirmationEmail } from "./sign-up-emails";
 
 export interface SignUpInput {
@@ -13,7 +13,7 @@ export interface SignUpInput {
 export class SignUp {
   constructor(
     private readonly accounts: Accounts,
-    private readonly attempts: SignUpAttempts,
+    private readonly attempts: Attempts,
     private readonly hasher: PasswordHasher,
     private readonly emails: EmailService,
     private readonly webUrl: string,
@@ -21,7 +21,7 @@ export class SignUp {
 
   /** "accepted" does not say whether the email already had an account; only its owner is told. */
   async execute(input: SignUpInput, ipAddress: string): Promise<"accepted" | "too_many_attempts"> {
-    const attemptId = await this.attempts.record(input.email, ipAddress);
+    const attemptId = await this.attempts.record("sign_up", input.email, ipAddress);
     if (attemptId === undefined) {
       return "too_many_attempts";
     }

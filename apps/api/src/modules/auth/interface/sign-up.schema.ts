@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { type PasswordProblem, passwordProblem } from "../domain/password";
+import { emailSchema } from "./email.schema";
 
 const passwordMessages: Record<PasswordProblem, string> = {
   too_short: "Use at least 8 characters.",
@@ -28,12 +29,7 @@ export const signUpSchema = z
   .object({
     firstName: name("first name"),
     lastName: name("last name"),
-    email: z
-      .string("Enter your email.")
-      .trim()
-      .toLowerCase()
-      .max(254, "Enter a valid email address.")
-      .pipe(z.email("Enter a valid email address.")),
+    email: emailSchema,
     password,
     repeatPassword: z.string("Repeat the password.").min(1, "Repeat the password."),
   })

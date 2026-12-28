@@ -8,15 +8,35 @@ const sessionSchema = z.object({
 
 export type SessionUser = z.infer<typeof sessionSchema>["user"];
 
-/** The signed-in user, or null for a visitor. Fetching it also keeps the session active. */
+export interface SessionState {
+  /** Null for a visitor. */
+  user: SessionUser | null;
+  /** Whether a sign-in on another device ended the session. The API says so only once. */
+  wasReplaced: boolean;
+}
+
+/** Whether a private request was refused because the user has no active session. */
+export function isSignedOutError(error: unknown): error is ApiError {
+  return (
+    error instanceof ApiError &&
+    (error.code === "not_signed_in" || error.code === "session_replaced")
+  );
+}
+
+export function wasReplaced(error: ApiError): boolean {
+  return error.code === "session_replaced";
+}
+
+/** Who is signed in. Fetching it also keeps the session active. */
 export const sessionQuery = queryOptions({
   queryKey: ["session"],
-  queryFn: async (): Promise<SessionUser | null> => {
+  queryFn: async (): Promise<SessionState> => {
     try {
-      return (await getFromApi("/auth/session", sessionSchema)).user;
+      const { user } = await getFromApi("/auth/session", sessionSchema);
+      return { user, wasReplaced: false };
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) {
-        return null;
+      if (isSignedOutError(error)) {
+        return { user: null, wasReplaced: wasReplaced(error) };
       }
       throw error;
     }

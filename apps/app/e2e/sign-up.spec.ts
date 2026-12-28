@@ -12,10 +12,10 @@ async function signUp(page: Page, email: string) {
   await page.getByRole("button", { name: "Create account" }).click();
 }
 
-test("the bare address leads a visitor to the sign-up page", async ({ page }) => {
+test("the bare address leads a visitor to the sign-in page", async ({ page }) => {
   await page.goto("/");
-  await expect(page).toHaveURL("/auth/sign-up");
-  await expect(page).toHaveTitle("Create your account");
+  await expect(page).toHaveURL("/auth/sign-in");
+  await expect(page).toHaveTitle("Sign in");
 });
 
 test("a visitor signs up and gets a confirmation link", async ({ page, request }) => {

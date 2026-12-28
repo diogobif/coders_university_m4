@@ -72,17 +72,23 @@ export const sessions = appSchema.table(
   ],
 );
 
-export const signUpAttempts = appSchema.table(
-  "sign_up_attempts",
+export const attempts = appSchema.table(
+  "attempts",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    // Checked only by TypeScript, so that a new kind needs no migration.
+    kind: text("kind", { enum: ["sign_up", "sign_in"] }).notNull(),
     email: text("email").notNull(),
     ipAddress: text("ip_address").notNull(),
     createdAt,
   },
   (table) => [
-    index("sign_up_attempts_email_created_at_index").on(table.email, table.createdAt),
-    index("sign_up_attempts_ip_address_created_at_index").on(table.ipAddress, table.createdAt),
-    index("sign_up_attempts_created_at_index").on(table.createdAt),
+    index("attempts_kind_email_created_at_index").on(table.kind, table.email, table.createdAt),
+    index("attempts_kind_ip_address_created_at_index").on(
+      table.kind,
+      table.ipAddress,
+      table.createdAt,
+    ),
+    index("attempts_kind_created_at_index").on(table.kind, table.createdAt),
   ],
 );

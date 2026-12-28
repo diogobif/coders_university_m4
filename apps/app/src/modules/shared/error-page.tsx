@@ -1,6 +1,7 @@
 import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
 import { useCallback, useTransition } from "react";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { ApiError } from "./api";
 import { FocusedHeading } from "./focused-heading";
 
@@ -19,7 +20,14 @@ export function ErrorPage({ error }: ErrorComponentProps) {
         </p>
       </div>
       <Button size="lg" disabled={isRetrying} onClick={retry}>
-        Try again
+        {isRetrying ? (
+          <>
+            <Spinner data-icon="inline-start" aria-hidden="true" />
+            Trying again…
+          </>
+        ) : (
+          "Try again"
+        )}
       </Button>
     </div>
   );

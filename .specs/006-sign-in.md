@@ -1,7 +1,7 @@
 # Sign In and Sign Out
 
-Status: Draft
-Source: User request on 2026-12-27, split with `/breakdown-specs` and approved as a list on the same day. Original prompt:
+Status: Implemented
+Source: User request on 2026-12-27, split with `/breakdown-specs` and approved as a list on the same day. Refined with the user on 2026-12-28. Original prompt:
 
 > we must implement the authentication flow like bellow:
 > -sign-up: users will create their account using name, last name, email, password and repeat password (password and repeat password must match). At the end we should send a confirmation account email with a link for the platform. the email must contain a token that we will use to confirm the account, creating a new session and leading the user to the platform home page.
@@ -46,30 +46,31 @@ Users must be able to return to their agents and data (`.docs/BUSINESS.md`). All
 
 Sign-in:
 
-- [ ] A confirmed user with the right email and password gets a new session and arrives at `/app`.
-- [ ] An unknown email and a wrong password give the same error message and status, so the response does not reveal which accounts exist.
-- [ ] An unconfirmed account gets no session.
-- [ ] The form and the API both reject a missing or invalid email and a missing password.
-- [ ] Opening any `/app/*` page without an active session redirects to `/auth/sign-in`.
+- [x] A confirmed user with the right email and password gets a new session and arrives at `/app`.
+- [x] An unknown email and a wrong password give the same error message and status, so the response does not reveal which accounts exist.
+- [x] An unconfirmed account gets no session. With the correct password, the user is asked to confirm their email and sees a link to `/auth/sign-up` to get a new one. With a wrong password, they see the normal error.
+- [x] After 5 failed sign-ins for one email or 20 from one IP address within 15 minutes, sign-in returns 429 and shows "Too many attempts. Try again later.", even with the correct password. Failures count whether or not the account exists, and a successful sign-in clears those of its email.
+- [x] The form and the API both reject a missing or invalid email and a missing password.
+- [x] Opening any `/app/*` page without an active session redirects to `/auth/sign-in`.
 
 One active session:
 
-- [ ] After a user signs in on device B, the next request from device A returns 401, and device A is sent to `/auth/sign-in`.
-- [ ] Device A cannot renew its old session.
-- [ ] A failed sign-in does not end the user's current session.
-- [ ] Signing in does not affect other users' sessions.
+- [x] After a user signs in on device B, the next request from device A returns 401, and device A is sent to `/auth/sign-in`, which explains that the account was used on another device. The explanation appears once.
+- [x] Device A cannot renew its old session.
+- [x] A failed sign-in does not end the user's current session.
+- [x] Signing in does not affect other users' sessions.
 
 Sign-out:
 
-- [ ] Signing out ends the session in the database, clears the cookie, and leads to `/auth/sign-in`.
-- [ ] After signing out, the old cookie no longer gives access, and the browser's back button shows no private content.
-- [ ] Signing out with an expired session still clears the cookie and shows no error.
+- [x] Signing out ends the session in the database, clears the cookie, and leads to `/auth/sign-in`.
+- [x] After signing out, the old cookie no longer gives access, and the browser's back button shows no private content.
+- [x] Signing out with an expired session still clears the cookie and shows no error.
 
 Quality:
 
-- [ ] Passwords and tokens never appear in logs or response bodies.
+- [x] Passwords and tokens never appear in logs or response bodies.
 - [ ] Pages work with the keyboard alone, on mobile, tablet, and desktop widths, and with password managers.
-- [ ] The checks in `.docs/QA.md` pass.
+- [x] The checks in `.docs/QA.md` pass.
 
 ## What to do
 
@@ -97,7 +98,9 @@ Users can sign in and out, and only the most recent sign-in stays active. To ver
 - **Shared decision:** A user has one active session. Starting a session in any flow ends the earlier ones, and private requests check in our database that the session is still active. — *Rationale:* required by the prompt. ; *Impact:* every private request includes a database query.
 - **Decision:** Include sign-out in this spec. — *Rationale:* the user approved it; without it, users cannot end their session. ; *Impact:* one more endpoint and a button in the private area.
 - **Decision:** The first device is signed out on its next request. — *Rationale:* an open page only learns about it by contacting the API; an instant notice would need a live connection. ; *Impact:* an idle page stays visible until the user does something.
-- **Open question:** Does the first device show why it was signed out? Recommended: yes, a short message on the sign-in page. — *Owner:* user, at refinement.
-- **Open question:** What does a user with an unconfirmed account see? Recommended: after a correct password, a message asking them to confirm, with the way to get a new link chosen in `005-confirm-account`. — *Owner:* user, at refinement.
-- **Open question:** Does sign-in return the user to the private page they first tried to open? Recommended: always go to `/app`, as the prompt says. — *Owner:* user, at refinement.
-- **Open question:** How many failed attempts are allowed before the user has to wait, per email and per IP address? — *Owner:* user, at refinement.
+- **Decision:** The first device shows why it was signed out. — *Rationale:* an unexplained sign-out looks like a fault, and the message warns of someone else using the account. ; *Impact:* the API tells a replaced session apart from an expired one.
+- **Decision:** An unconfirmed user learns it only after entering the correct password. — *Rationale:* strangers cannot find out who has an account. ; *Impact:* the way to a new link is signing up again.
+- **Decision:** Sign-in always leads to `/app`. — *Rationale:* required by the prompt. ; *Impact:* the page first requested is not remembered.
+- **Decision:** Allow 5 failures per email and 20 per IP address in 15 minutes. — *Rationale:* stops password guessing with a short wait. ; *Impact:* a stranger can block an email for 15 minutes at a time, and people behind one network share the IP limit.
+- **Decision:** Attempts of every kind share one table and one implementation. — *Rationale:* sign-in needs the same rules as sign-up with other limits, and `007-reset-password` needs them too. ; *Impact:* `sign_up_attempts` is replaced; its rows live for an hour at most, so none are moved.
+- **Open questions:** None.

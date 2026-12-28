@@ -1,14 +1,16 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { CircleAlertIcon } from "lucide-react";
-import type { ComponentProps } from "react";
-import { type UseFormRegisterReturn, useForm } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { FieldGroup } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { ApiError, postToApi } from "../shared/api";
+import { FocusedHeading } from "../shared/focused-heading";
+import { TextField } from "../shared/text-field";
+import { textLink } from "../shared/text-link";
 import { type SignUpInput, signUpSchema } from "./sign-up-schema";
 
 const emptyForm: SignUpInput = {
@@ -21,33 +23,6 @@ const emptyForm: SignUpInput = {
 
 function isField(name: string): name is keyof SignUpInput {
   return name in emptyForm;
-}
-
-interface TextFieldProps extends ComponentProps<typeof Input> {
-  label: string;
-  hint?: string;
-  error: string | undefined;
-  registration: UseFormRegisterReturn;
-}
-
-function TextField({ label, hint, error, registration, ...input }: TextFieldProps) {
-  const id = registration.name;
-  const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ");
-
-  return (
-    <Field data-invalid={error !== undefined}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input
-        id={id}
-        aria-invalid={error !== undefined}
-        aria-describedby={describedBy || undefined}
-        {...input}
-        {...registration}
-      />
-      {hint ? <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription> : null}
-      <FieldError id={`${id}-error`}>{error}</FieldError>
-    </Field>
-  );
 }
 
 export function SignUpForm({ onSuccess }: { onSuccess: (email: string) => void }) {
@@ -74,7 +49,7 @@ export function SignUpForm({ onSuccess }: { onSuccess: (email: string) => void }
     <div className="flex flex-col gap-8">
       <title>Create your account</title>
       <div className="flex flex-col gap-2">
-        <h1 className="text-3xl font-semibold tracking-tight text-balance">Create your account</h1>
+        <FocusedHeading>Create your account</FocusedHeading>
         <p className="text-muted-foreground">We’ll email you a link to confirm your address.</p>
       </div>
 
@@ -143,6 +118,13 @@ export function SignUpForm({ onSuccess }: { onSuccess: (email: string) => void }
           </Button>
         </FieldGroup>
       </form>
+
+      <p className="text-muted-foreground">
+        Already have an account?{" "}
+        <Link to="/auth/sign-in" className={textLink}>
+          Sign in
+        </Link>
+      </p>
     </div>
   );
 }

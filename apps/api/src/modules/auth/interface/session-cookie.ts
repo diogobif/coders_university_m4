@@ -33,4 +33,9 @@ export class SessionCookie {
   ): void {
     response.cookie(this.name, token, { ...this.options, expires: expiresAt });
   }
+
+  clear(response: CookieResponse): void {
+    // Browsers delete a cookie when it is sent again with the same options and an old date.
+    response.cookie(this.name, "", { ...this.options, expires: new Date(0) });
+  }
 }

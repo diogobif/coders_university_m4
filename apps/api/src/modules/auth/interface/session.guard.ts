@@ -16,6 +16,15 @@ interface RequestWithSession extends IncomingMessage {
   session?: ActiveSession;
 }
 
+const messages = {
+  not_signed_in: "You’re not signed in.",
+  session_replaced: "You were signed out because your account was used on another device.",
+};
+
+function unauthorized(code: keyof typeof messages): ApiError {
+  return new ApiError(HttpStatus.UNAUTHORIZED, { code, message: messages[code] });
+}
+
 /** Requires an active session on every endpoint that is not marked with `@Public()`. */
 export class SessionGuard implements CanActivate {
   constructor(
@@ -32,20 +41,20 @@ export class SessionGuard implements CanActivate {
 
     const http = context.switchToHttp();
     const request = http.getRequest<RequestWithSession>();
+    const response = http.getResponse<CookieResponse>();
     const token = this.cookie.read(request);
-    const checked = token === undefined ? undefined : await this.checkSession.execute(token);
-    if (token === undefined || !checked) {
-      throw new ApiError(HttpStatus.UNAUTHORIZED, {
-        code: "not_signed_in",
-        message: "You’re not signed in.",
-      });
+    if (token === undefined) {
+      throw unauthorized("not_signed_in");
+    }
+    const checked = await this.checkSession.execute(token);
+    if (checked.outcome !== "active") {
+      // Without the cookie, the next request gets `not_signed_in`, so the reason is given once.
+      this.cookie.clear(response);
+      throw unauthorized(checked.outcome);
     }
 
     if (checked.extendedUntil) {
-      this.cookie.write(http.getResponse<CookieResponse>(), {
-        token,
-        expiresAt: checked.extendedUntil,
-      });
+      this.cookie.write(response, { token, expiresAt: checked.extendedUntil });
     }
     request.session = checked.session;
     return true;
