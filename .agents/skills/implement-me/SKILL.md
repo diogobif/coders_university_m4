@@ -7,6 +7,15 @@ description: Execute a named spec from start to finish. Pass the spec name (for 
 
 Take a spec name to working, verified code through one controlled flow: context -> clarification & plan -> implementation -> validation -> report -> commit and push. Do not skip the clarification step; guessing requirements is the main source of rework.
 
+## Orchestrated mode
+
+Use this mode only when the `orchestrate-me` skill asks for it explicitly. The user has already approved the spec, the plan, and local commits, and cannot be asked anything. Follow all the steps below, with these changes:
+
+- **Steps 2 and 3:** do not refine or interview. Read the approved spec and plan. If either is missing, unapproved, or no longer fits the code, end with `BLOCKED`.
+- **Step 5:** end with `BLOCKED` instead of flagging a deviation to the user. Report each finished slice.
+- **Step 6:** while implementing, run only lint, type checks, and unit tests. When the work is complete, end with `READY`. After you receive the check turn, run all the checks. Fix failures within the approved plan. If the same check still fails after three attempts, end with `FAILED` and do not commit.
+- **Step 8:** keep the check turn and follow the "Orchestrated mode" of `commit-and-push`. Then end with `DONE` and the delivery report.
+
 ## 1. Read agent context (first action)
 
 Read `.docs/AGENTS.md` completely and follow it. Then read the referenced `.docs/` files needed for the task (`BUSINESS.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `DESIGN.md`, `DESIGN_SYSTEM.md`, `QA.md`, `RULES.md`).
@@ -16,7 +25,7 @@ Read `.docs/AGENTS.md` completely and follow it. Then read the referenced `.docs
 - The spec name is the argument after the skill invocation. If it is missing or ambiguous, list candidate specs and ask the user to pick one.
 - Search `./.specs/`, `./docs/specs/`, `.docs/`, and `./.plans/`, plus paths matching the provided name. Read the full spec before asking questions.
 - If no spec file exists, treat the user's description as the spec source and say so explicitly.
-- If the status is `Draft`, invoke the `refine-spec` skill on it and get the user's approval before continuing. `Refined` and `Approved` specs go straight to step 3.
+- If the status is `Draft`, invoke the `refine-spec` skill on it and get the user's approval before continuing. `Refined` and `Approved` specs go straight to step 3. If it is `Implemented`, ask the user what should change before continuing.
 
 ## 3. Clarify and generate the plan
 
@@ -48,6 +57,8 @@ Follow `.docs/DEVELOPMENT.md` and `./.plans/[spec-file-name]-plan.md`:
 Run the checks listed in `.docs/QA.md` for the impacted scope, then the full relevant set before finishing. Validate UI accessibility and responsiveness manually for UI changes.
 
 Never claim a check passed unless you ran it. If a command or test suite does not exist yet, state the gap explicitly in the report.
+
+When every check passes, set the spec to `Status: Implemented` and tick the acceptance criteria you verified.
 
 ## 7. Delivery report (per `.docs/RULES.md`)
 

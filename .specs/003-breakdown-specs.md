@@ -1,6 +1,6 @@
 # Breakdown Specs Skill
 
-Status: Approved
+Status: Implemented
 Source: User request on 2026-12-27: "we need a new skill, it should be called `breakdown-specs`. The idea is to get a prompt and break it in many specs using the `create-spec` skill. The idea is to understand how to break the initial prompt in smaller specs that will be implemented one at a time. For example: a prompt to implement the authentication flow, it should implement sign-in, sign-up, confirm-account, forget-password etc.., so each feature should be one spec. The same for a Crud for users, products, etc..." Refined through an interview on the same day.
 
 ## Scope

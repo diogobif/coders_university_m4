@@ -25,6 +25,7 @@ This file is the entry point for coding agents working in this repository. Read 
 - `refine-spec` — sharpens an existing spec in `.specs/` through a focused interview and a template-compliant rewrite. Use before planning or implementing.
 - `feature-concept` — deep interview that resolves ambiguity and writes `./.plans/[spec-file-name]-plan.md`. Use before planning or implementing any feature.
 - `implement-me` — executes a named spec end to end: reads this guide, refines the spec if it is still a Draft, runs `feature-concept`, implements in vertical slices, validates, reports, and runs `commit-and-push`.
+- `orchestrate-me` — implements a range of specs (`/orchestrate-me 005-010`) with one background subagent per spec, each in its own worktree and branch. Settles all decisions first; dependent specs wait for the ones they need. Use for several specs at once.
 - `commit-and-push` — reviews pending changes, proposes a branch and Conventional Commits messages that credit Claude in plain text, then commits and pushes after one approval. Runs at the end of every spec, or on request.
 
 ## Project Snapshot

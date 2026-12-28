@@ -1,6 +1,6 @@
 # Commit and Push Command
 
-Status: Approved
+Status: Implemented
 Source: User request on 2026-12-27: "create a new command `commit-and-push` that will do a git status and check all the pending files and create a commit message, do git add and push. We must follow conventional-commits, inform claude as co-author. At the end of the execution of each spec we should run the `commit-and-push` to do the commit and push." Refined through an interview on the same day.
 
 ## Scope

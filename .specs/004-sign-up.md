@@ -1,6 +1,6 @@
 # Sign Up
 
-Status: Approved
+Status: Implemented
 Source: User request on 2026-12-27, split with `/breakdown-specs` and approved as a list, and refined through an interview on the same day. Original prompt:
 
 > we must implement the authentication flow like bellow:

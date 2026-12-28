@@ -10,6 +10,8 @@ These rules define the expected workflow for any development task in this reposi
 - Build the plan using the `feature-concept` skill to ask the necessary questions and reach a clear, complete understanding of the work.
 - The plan should capture scope, assumptions, affected areas, and validation steps.
 - To execute a named spec end to end (context, plan, implementation, validation, report, commit and push), use the `implement-me` skill.
+- To execute several specs at once, use the `orchestrate-me` skill with a range such as `005-010`.
+- A spec's status is `Draft`, `Refined`, `Approved`, or `Implemented`. `implement-me` sets `Implemented` after every check passes.
 
 ## 2. Required Context
 
@@ -49,6 +51,6 @@ At the end of each task/iteration, report:
 
 - At the end of every spec, after validation passes and the delivery report is shown, run the `commit-and-push` skill.
 - Use one branch per spec, named `<type>/<spec-name>` (e.g., `feat/002-commit-and-push`). Do not commit to or push `main`; the user merges.
-- Get one approval of the branch, files, and messages before committing or pushing.
+- Get one approval of the branch, files, and messages before committing or pushing. With `orchestrate-me`, launching the range approves local commits of validated work, and all pushes are approved once at the end.
 - End every commit message with a plain-text line naming the Claude model that did the work (e.g., `Co-authored with Claude Opus 5.6`). Never use a `Co-Authored-By:` trailer or an email address: the user must be the only commit author.
 - Never force-push, amend, or commit suspected secrets.
