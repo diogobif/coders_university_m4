@@ -1,7 +1,13 @@
 import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "../../shared/database/database";
 import { emailTokens, users } from "../../shared/database/schema";
-import type { Accounts, SaveResult, StoredSession, UnconfirmedAccount } from "../application/ports";
+import type {
+  AccountCredentials,
+  Accounts,
+  SaveResult,
+  StoredSession,
+  UnconfirmedAccount,
+} from "../application/ports";
 import type { NewEmailToken } from "../domain/email-token";
 import { DrizzleSessions } from "./drizzle-sessions";
 
@@ -78,5 +84,19 @@ export class DrizzleAccounts implements Accounts {
       await new DrizzleSessions(transaction).start(token.userId, session);
       return true;
     });
+  }
+
+  async findCredentials(email: string): Promise<AccountCredentials | undefined> {
+    const [user] = await this.database
+      .select({ id: users.id, passwordHash: users.passwordHash, confirmedAt: users.confirmedAt })
+      .from(users)
+      .where(eq(users.email, email));
+    return (
+      user && {
+        id: user.id,
+        passwordHash: user.passwordHash,
+        isConfirmed: user.confirmedAt !== null,
+      }
+    );
   }
 }

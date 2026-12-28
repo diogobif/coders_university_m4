@@ -14,10 +14,13 @@ Status: Accepted
 - Sign-up gives the same answer whether or not the email has an account. Its owner is told by email.
 - The latest sign-up replaces an unconfirmed one. A confirmed account is never changed.
 - Sign-ups are limited to 3 per email and 10 per IP address each hour, counted in Postgres. The IP address is read from proxy headers only for the number of proxies in `TRUST_PROXY_HOPS`.
+- Sign-in allows 5 failures per email and 20 per IP address in 15 minutes. The attempt is recorded before the password is checked, so that simultaneous guesses cannot pass the limit, and removed when the password was correct. A successful sign-in clears the failures of its email.
+- Sign-in gives the same answer for an unknown email and a wrong password. For an unknown email it compares with a fixed hash of the same cost, so that the response time is similar. Only the correct password reveals that an account is not confirmed.
+- Every kind of attempt is a row in `app.attempts` with its own limits in `attempt-limits.ts`.
 
 ## Consequences
 
 - We control every flow and email, and we have to build, test, and maintain the security rules ourselves.
 - `TRUST_PROXY_HOPS` must be set correctly when hosting is chosen. If it is too low, all visitors share one limit; if it is too high, visitors can fake their address.
-- Someone can use up the attempts for another person's email for an hour.
-- Sign-up attempts hold email and IP addresses for about an hour, until a later sign-up deletes them.
+- Someone can use up the attempts for another person's email: for an hour in sign-up, and for 15 minutes at a time in sign-in.
+- Attempts hold email and IP addresses until a later attempt of the same kind deletes the ones outside its time window.

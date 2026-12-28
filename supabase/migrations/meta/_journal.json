@@ -15,6 +15,20 @@
       "when": 1798456176921,
       "tag": "20261228110936_create_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798456888327,
+      "tag": "20261228112128_create_attempts",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798456891397,
+      "tag": "20261228112131_drop_sign_up_attempts",
+      "breakpoints": true
     }
   ]
 }

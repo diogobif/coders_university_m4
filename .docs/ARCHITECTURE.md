@@ -71,11 +71,11 @@ This repository is a TypeScript monorepo managed with Turborepo and Bun workspac
 ## Access Control
 
 - **API:** every endpoint requires an active session unless it is marked with `@Public()`. Requests that change data are accepted only from the web app's address.
-- **Web app:** pages under `/app` check the session before they are shown. This is for convenience; the API protects the data.
+- **Web app:** pages under `/app` check the session before they are shown. This is for convenience; the API protects the data. A 401 from any private request made with TanStack Query leads to `/auth/sign-in`.
 
 ## Current State vs. Target State
 
-- **Current state:** One API (`apps/api`, Nest.js) and one web app (`apps/app`, React + Vite) with sign-up, account confirmation, sessions, and an empty private home page, a local LGTM Compose definition, and a local Supabase database. Decisions are recorded in `.adrs/`.
+- **Current state:** One API (`apps/api`, Nest.js) and one web app (`apps/app`, React + Vite) with sign-up, account confirmation, sign-in, sign-out, sessions, and an empty private home page, a local LGTM Compose definition, and a local Supabase database. Decisions are recorded in `.adrs/`.
 - **Target state:** Full product platform described in `BUSINESS.md` with agent management, external connectors, backend services, and observability.
 
 When implementing features, prefer decisions that move the codebase toward the target architecture without adding unnecessary complexity for the current scope.

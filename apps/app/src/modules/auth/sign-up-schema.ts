@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { emailSchema } from "./email-schema";
 import { type PasswordProblem, passwordProblem } from "./password";
 
 // The API checks the same rules in apps/api/src/modules/auth/interface/sign-up.schema.ts.
@@ -22,11 +23,7 @@ export const signUpSchema = z
   .object({
     firstName: name("first name"),
     lastName: name("last name"),
-    email: z
-      .string()
-      .trim()
-      .max(254, "Enter a valid email address.")
-      .pipe(z.email("Enter a valid email address.")),
+    email: emailSchema,
     password: z.string().superRefine((value, context) => {
       const problem = passwordProblem(value);
       if (problem) {

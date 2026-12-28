@@ -41,6 +41,7 @@ Messages can be shown to users. Never log or return passwords, tokens, keys, or 
 
 - Every API endpoint requires a session. Add `@Public()` to the controller or method only when visitors need it. In a private endpoint, `@CurrentSession()` gives the session and its user.
 - Add private pages as children of `privateRoute` in `apps/app/src/router.tsx`, and pages that signed-in users should not see as children of `visitorRoute`.
+- Request private data with TanStack Query, so that a session that has ended leads to the sign-in page and cached data is removed.
 - The API refuses requests that change data when they come from another address. Open the web app at exactly the address in `WEB_URL`: `localhost` and `127.0.0.1` are different.
 
 ## Database Changes

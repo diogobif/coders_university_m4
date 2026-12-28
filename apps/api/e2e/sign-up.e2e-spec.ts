@@ -3,7 +3,7 @@ import { compare } from "bcrypt";
 import { eq, sql } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { emailTokens, signUpAttempts, users } from "../src/modules/shared/database/schema";
+import { attempts, emailTokens, users } from "../src/modules/shared/database/schema";
 import { startTestApp, type TestApp } from "./support/test-app";
 
 const ana = {
@@ -28,7 +28,7 @@ describe("POST /api/v1/auth/sign-up (e2e)", () => {
 
   beforeEach(async () => {
     test.emails.reset();
-    await test.database.execute(sql`truncate app.users, app.sign_up_attempts cascade`);
+    await test.database.execute(sql`truncate app.users, app.attempts cascade`);
   });
 
   function signUp(body: object | string, ip = "203.0.113.1") {
@@ -154,7 +154,7 @@ describe("POST /api/v1/auth/sign-up (e2e)", () => {
       fields: { [field]: expect.any(String) },
     });
     expect(test.emails.sent).toEqual([]);
-    expect(await test.database.select().from(signUpAttempts)).toEqual([]);
+    expect(await test.database.select().from(attempts)).toEqual([]);
   });
 
   it("reports every invalid field at once", async () => {
@@ -211,15 +211,16 @@ describe("POST /api/v1/auth/sign-up (e2e)", () => {
 
   it("allows new attempts after an hour and deletes the old ones", async () => {
     const old = new Date(Date.now() - 61 * 60_000);
-    await test.database.insert(signUpAttempts).values(
+    await test.database.insert(attempts).values(
       Array.from({ length: 3 }, () => ({
+        kind: "sign_up" as const,
         email: ana.email,
         ipAddress: "203.0.113.1",
         createdAt: old,
       })),
     );
     await signUp(ana).expect(202);
-    expect(await test.database.select().from(signUpAttempts)).toHaveLength(1);
+    expect(await test.database.select().from(attempts)).toHaveLength(1);
   });
 
   it("reports an email that could not be sent, and lets the user try again", async () => {
@@ -227,7 +228,7 @@ describe("POST /api/v1/auth/sign-up (e2e)", () => {
     const response = await signUp(ana).expect(503);
     expect(response.body).toEqual({ code: "email_not_sent", message: expect.any(String) });
     expect((await onlyUser()).confirmedAt).toBeNull();
-    expect(await test.database.select().from(signUpAttempts)).toEqual([]);
+    expect(await test.database.select().from(attempts)).toEqual([]);
     await signUp(ana).expect(202);
     expect(test.emails.sent).toHaveLength(1);
   });

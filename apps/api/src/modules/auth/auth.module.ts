@@ -8,26 +8,36 @@ import { ConfirmAccount } from "./application/confirm-account";
 import {
   ACCOUNTS,
   type Accounts,
+  ATTEMPTS,
+  type Attempts,
   PASSWORD_HASHER,
   type PasswordHasher,
   SESSIONS,
   type Sessions,
-  SIGN_UP_ATTEMPTS,
-  type SignUpAttempts,
 } from "./application/ports";
+import { SignIn } from "./application/sign-in";
+import { SignOut } from "./application/sign-out";
 import { SignUp } from "./application/sign-up";
 import { BcryptPasswordHasher } from "./infrastructure/bcrypt-password-hasher";
 import { DrizzleAccounts } from "./infrastructure/drizzle-accounts";
+import { DrizzleAttempts } from "./infrastructure/drizzle-attempts";
 import { DrizzleSessions } from "./infrastructure/drizzle-sessions";
-import { DrizzleSignUpAttempts } from "./infrastructure/drizzle-sign-up-attempts";
 import { ConfirmAccountController } from "./interface/confirm-account.controller";
 import { SessionCookie } from "./interface/session-cookie";
 import { SessionController } from "./interface/session.controller";
 import { SessionGuard } from "./interface/session.guard";
+import { SignInController } from "./interface/sign-in.controller";
+import { SignOutController } from "./interface/sign-out.controller";
 import { SignUpController } from "./interface/sign-up.controller";
 
 @Module({
-  controllers: [SignUpController, ConfirmAccountController, SessionController],
+  controllers: [
+    SignUpController,
+    ConfirmAccountController,
+    SignInController,
+    SignOutController,
+    SessionController,
+  ],
   providers: [
     { provide: PASSWORD_HASHER, useClass: BcryptPasswordHasher },
     {
@@ -41,20 +51,35 @@ import { SignUpController } from "./interface/sign-up.controller";
       useFactory: (database: Database) => new DrizzleSessions(database),
     },
     {
-      provide: SIGN_UP_ATTEMPTS,
+      provide: ATTEMPTS,
       inject: [DATABASE],
-      useFactory: (database: Database) => new DrizzleSignUpAttempts(database),
+      useFactory: (database: Database) => new DrizzleAttempts(database),
     },
     {
       provide: SignUp,
-      inject: [ACCOUNTS, SIGN_UP_ATTEMPTS, PASSWORD_HASHER, EmailService, APP_CONFIG],
+      inject: [ACCOUNTS, ATTEMPTS, PASSWORD_HASHER, EmailService, APP_CONFIG],
       useFactory: (
         accounts: Accounts,
-        attempts: SignUpAttempts,
+        attempts: Attempts,
         hasher: PasswordHasher,
         emails: EmailService,
         config: AppConfig,
       ) => new SignUp(accounts, attempts, hasher, emails, config.webUrl),
+    },
+    {
+      provide: SignIn,
+      inject: [ACCOUNTS, ATTEMPTS, PASSWORD_HASHER, SESSIONS],
+      useFactory: (
+        accounts: Accounts,
+        attempts: Attempts,
+        hasher: PasswordHasher,
+        sessions: Sessions,
+      ) => new SignIn(accounts, attempts, hasher, sessions),
+    },
+    {
+      provide: SignOut,
+      inject: [SESSIONS],
+      useFactory: (sessions: Sessions) => new SignOut(sessions),
     },
     {
       provide: ConfirmAccount,

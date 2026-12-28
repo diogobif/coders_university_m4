@@ -1,0 +1,1 @@
+DROP TABLE "app"."sign_up_attempts" CASCADE;

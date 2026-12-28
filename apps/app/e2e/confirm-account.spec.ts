@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { confirmationPath, signUpDirectly } from "./support/accounts";
+import { confirmationPath, expectToFit, signUpDirectly } from "./support/accounts";
 
 const confirmButton = (page: Page) => page.getByRole("button", { name: "Confirm my account" });
 
@@ -59,36 +59,22 @@ test("the account can be confirmed with only the keyboard", async ({ page, reque
 
 test("a visitor cannot open private pages", async ({ page }) => {
   await page.goto("/app");
-  await expect(page).toHaveURL("/auth/sign-up");
+  await expect(page).toHaveURL("/auth/sign-in");
   await page.goto("/app/anything");
-  await expect(page).toHaveURL("/auth/sign-up");
+  await expect(page).toHaveURL("/auth/sign-in");
 });
 
 test("the pages fit mobile, tablet, and desktop screens", async ({ page, request }, testInfo) => {
   const longName = "Maximiliana".repeat(9);
   const link = await signUpDirectly(request, "widths@example.com", "203.0.113.12", longName);
 
-  async function expectToFit(name: string) {
-    for (const width of [320, 768, 1440]) {
-      // eslint-disable-next-line no-await-in-loop -- one browser window
-      await page.setViewportSize({ width, height: 900 });
-      // eslint-disable-next-line no-await-in-loop -- one browser window
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      );
-      expect(overflow, `${name} at ${width}px`).toBe(0);
-      // eslint-disable-next-line no-await-in-loop -- one browser window
-      await page.screenshot({ path: testInfo.outputPath(`${name}-${width}.png`) });
-    }
-  }
-
   await page.goto("/auth/confirm-account");
   await expect(page.getByRole("heading", { name: "This link doesn’t work" })).toBeVisible();
-  await expectToFit("rejected");
+  await expectToFit(page, testInfo, "rejected");
   await page.goto(link);
   await expect(confirmButton(page)).toBeVisible();
-  await expectToFit("confirm");
+  await expectToFit(page, testInfo, "confirm");
   await confirmButton(page).click();
   await expect(page.getByRole("heading", { name: `Welcome, ${longName}` })).toBeVisible();
-  await expectToFit("home");
+  await expectToFit(page, testInfo, "home");
 });

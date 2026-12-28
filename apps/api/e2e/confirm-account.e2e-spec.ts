@@ -46,7 +46,7 @@ describe("POST /api/v1/auth/confirm-account (e2e)", () => {
 
   beforeEach(async () => {
     logged.length = 0;
-    await test.database.execute(sql`truncate app.users, app.sign_up_attempts cascade`);
+    await test.database.execute(sql`truncate app.users, app.attempts cascade`);
   });
 
   async function expectNothingChanged() {

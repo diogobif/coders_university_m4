@@ -61,6 +61,21 @@ export class DrizzleSessions implements Sessions {
     return session;
   }
 
+  async wasReplaced(tokenHash: string): Promise<boolean> {
+    const [session] = await this.database
+      .select({ endReason: sessions.endReason })
+      .from(sessions)
+      .where(eq(sessions.tokenHash, tokenHash));
+    return session?.endReason === "replaced";
+  }
+
+  async end(tokenHash: string, reason: "signed_out", endedAt: Date): Promise<void> {
+    await this.database
+      .update(sessions)
+      .set({ endedAt, endReason: reason })
+      .where(and(eq(sessions.tokenHash, tokenHash), isNull(sessions.endedAt)));
+  }
+
   async extend(id: string, expiresAt: Date): Promise<boolean> {
     const extended = await this.database
       .update(sessions)
