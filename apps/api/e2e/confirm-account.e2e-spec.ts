@@ -143,6 +143,8 @@ describe("the session cookie in production (e2e)", () => {
         APP_ENV: "production",
         WEB_URL: "https://web.test",
         RESEND_API_KEY: "unused",
+        SUPABASE_URL: "http://storage.test",
+        SUPABASE_SECRET_KEY: "unused",
       },
     });
   });

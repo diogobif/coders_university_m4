@@ -8,6 +8,8 @@ const development = {
   EMAIL_FROM: "no-reply@example.com",
   MAILTRAP_API_TOKEN: "token",
   MAILTRAP_INBOX_ID: "123",
+  SUPABASE_URL: "http://127.0.0.1:54321/",
+  SUPABASE_SECRET_KEY: "key",
 };
 
 describe("loadConfig", () => {
@@ -17,15 +19,29 @@ describe("loadConfig", () => {
       port: 4000,
       webUrl: "http://localhost:5173",
       trustProxyHops: 0,
+      storage: { provider: "supabase", url: "http://127.0.0.1:54321", secretKey: "key" },
     });
   });
 
-  it.each(["APP_ENV", "WEB_URL", "DATABASE_URL", "EMAIL_FROM", "MAILTRAP_API_TOKEN"])(
-    "names %s when it is missing",
-    (name) => {
-      expect(() => loadConfig({ ...development, [name]: undefined })).toThrow(name);
-    },
-  );
+  it.each([
+    "APP_ENV",
+    "WEB_URL",
+    "DATABASE_URL",
+    "EMAIL_FROM",
+    "MAILTRAP_API_TOKEN",
+    "SUPABASE_URL",
+    "SUPABASE_SECRET_KEY",
+  ])("names %s when it is missing", (name) => {
+    expect(() => loadConfig({ ...development, [name]: undefined })).toThrow(name);
+  });
+
+  it("needs the storage settings in production too", () => {
+    const production = { ...development, APP_ENV: "production", RESEND_API_KEY: "key" };
+    expect(loadConfig(production).storage.provider).toBe("supabase");
+    expect(() => loadConfig({ ...production, SUPABASE_SECRET_KEY: "" })).toThrow(
+      "SUPABASE_SECRET_KEY",
+    );
+  });
 
   it("treats an empty value as missing", () => {
     expect(() => loadConfig({ ...development, MAILTRAP_INBOX_ID: "" })).toThrow(

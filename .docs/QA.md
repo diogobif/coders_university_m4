@@ -32,13 +32,13 @@ Root scripts (see `package.json`), executed across workspaces via Turborepo unle
 
 - **Docker Desktop** daemon must be running for `infra:up` and `infra:down`.
 - **Supabase CLI** is a development dependency (run it with `bunx supabase`). It is used for `supabase start`, `supabase stop`, `supabase status`, and `bun run db:migrate`.
-- `infra:up` starts Supabase local with `supabase start` (API `54321`, DB `54322`, Studio `54323`, Mailpit `54324`), and `infra:down` stops it with `supabase stop`, which keeps the local data. To run only the database, use `bunx supabase start` / `bunx supabase stop`. Run `bun run db:migrate` (`supabase migration up`) after `infra:up` to apply local migrations in `supabase/migrations/`.
-- `.env` in the project root is required to run the API: create it from `.env.example` with `bun run env:setup` and fill in the Mailtrap values. Automated tests do not need it.
+- `infra:up` starts Supabase local with `supabase start` (API `54321`, DB `54322`, Studio `54323`, Mailpit `54324`), and `infra:down` stops it with `supabase stop`, which keeps the local data. `infra:up` also creates the storage bucket with `supabase seed buckets`. To run only the database, use `bunx supabase start` / `bunx supabase stop`. Run `bun run db:migrate` (`supabase migration up`) after `infra:up` to apply local migrations in `supabase/migrations/`.
+- `.env` in the project root is required to run the API: create it from `.env.example` with `bun run env:setup` and fill in the Mailtrap values and `SUPABASE_SECRET_KEY`. The file says where to find them; the local Supabase must be running. Automated tests do not need it.
 - Playwright Chromium must be installed once on the dev machine (`node apps/app/node_modules/@playwright/test/cli.js install chromium`, or `bunx playwright install chromium`).
 
 ## Notes
 
-- `bun run test:e2e` is self-contained: the API test boots the Nest application in-process via Supertest (no port required). Playwright starts the real API on port 4174 and Vite on port 5174, and stops them when the run completes. Both suites use an in-memory Postgres (PGlite) with the real migrations and a fake email provider, so Docker, Supabase, and Mailtrap are not needed.
+- `bun run test:e2e` is self-contained: the API test boots the Nest application in-process via Supertest (no port required). Playwright starts the real API on port 4174 and Vite on port 5174, and stops them when the run completes. Both suites use an in-memory Postgres (PGlite) with the real migrations a fake email provider, and an in-memory file storage, so Docker, Supabase, and Mailtrap are not needed.
 - PGlite handles one connection at a time. Check rules about simultaneous requests against local Supabase.
 - Prefer workspace-scoped runs when iterating (e.g., `bun run --filter api test`), but ensure final validation covers the impacted scope.
 - For UI changes, also perform manual accessibility and responsive checks (keyboard navigation, focus states, mobile/tablet/desktop layout).

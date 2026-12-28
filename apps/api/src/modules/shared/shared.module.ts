@@ -12,6 +12,8 @@ import { connectToDatabase, DATABASE, type DatabaseConnection } from "./database
 import { createEmailProvider } from "./email/create-email-provider";
 import { EMAIL_PROVIDER, type EmailProvider } from "./email/email-provider";
 import { EmailService } from "./email/email.service";
+import { createStorage } from "./storage/create-storage";
+import { StorageService } from "./storage/storage.service";
 
 const CONNECTION = Symbol("CONNECTION");
 
@@ -58,8 +60,9 @@ export class SharedModule implements OnApplicationShutdown {
           inject: [EMAIL_PROVIDER],
           useFactory: (provider: EmailProvider) => new EmailService(provider, config.emailFrom),
         },
+        { provide: StorageService, useFactory: () => createStorage(config.storage) },
       ],
-      exports: [APP_CONFIG, BackgroundTasks, DATABASE, EmailService],
+      exports: [APP_CONFIG, BackgroundTasks, DATABASE, EmailService, StorageService],
     };
   }
 

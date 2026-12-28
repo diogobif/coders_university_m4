@@ -135,15 +135,14 @@
     // The maximum file size allowed (e.g. "5MB", "500KB").
     "file_size_limit": "50MiB",
 
-    // Uncomment to configure local storage buckets
-    // "buckets": {
-    //   "images": {
-    //     "public": false,
-    //     "file_size_limit": "50MiB",
-    //     "allowed_mime_types": ["image/png", "image/jpeg"],
-    //     "objects_path": "./images"
-    //   }
-    // },
+    // Private files of the users. Only the API can create addresses for them.
+    "buckets": {
+      "user-files": {
+        "public": false,
+        "file_size_limit": "50MiB",
+        "allowed_mime_types": ["application/pdf", "text/markdown"]
+      }
+    },
 
     // Allow connections via S3 compatible clients
     "s3_protocol": {

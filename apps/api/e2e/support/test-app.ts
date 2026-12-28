@@ -10,6 +10,8 @@ import { BackgroundTasks } from "../../src/modules/shared/background/background-
 import type { Database } from "../../src/modules/shared/database/database";
 import { EMAIL_PROVIDER } from "../../src/modules/shared/email/email-provider";
 import type { FakeEmailProvider } from "../../src/modules/shared/email/fake-email-provider";
+import type { FakeStorage } from "../../src/modules/shared/storage/fake-storage";
+import { StorageService } from "../../src/modules/shared/storage/storage.service";
 import { createTestDatabase } from "./test-database";
 
 export interface TestApp {
@@ -17,6 +19,7 @@ export interface TestApp {
   server: Server;
   database: Database;
   emails: FakeEmailProvider;
+  storage: FakeStorage;
   /** Waits for work that continues after a response, such as sending an email. */
   finishBackgroundTasks: () => Promise<void>;
   close: () => Promise<void>;
@@ -55,6 +58,7 @@ export async function startTestApp({
     server: app.getHttpServer() as Server,
     database: connection.database,
     emails: app.get<FakeEmailProvider>(EMAIL_PROVIDER),
+    storage: app.get<FakeStorage>(StorageService),
     finishBackgroundTasks: () => app.get(BackgroundTasks).finish(),
     close: () => app.close(),
   };
