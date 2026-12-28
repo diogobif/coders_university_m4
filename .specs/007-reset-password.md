@@ -1,7 +1,7 @@
 # Reset Password
 
-Status: Draft
-Source: User request on 2026-12-27, split with `/breakdown-specs` and approved as a list on the same day. Original prompt:
+Status: Implemented
+Source: User request on 2026-12-27, split with `/breakdown-specs` and approved as a list on the same day. Refined with the user on 2026-12-28. Original prompt:
 
 > we must implement the authentication flow like bellow:
 > -sign-up: users will create their account using name, last name, email, password and repeat password (password and repeat password must match). At the end we should send a confirmation account email with a link for the platform. the email must contain a token that we will use to confirm the account, creating a new session and leading the user to the platform home page.
@@ -43,23 +43,26 @@ People forget passwords. Without a reset, they would lose access to their agents
 
 Requesting a reset:
 
-- [ ] Submitting the email of a confirmed account sends an en-US email with a link to `/auth/reset-password` that contains a token.
-- [ ] Submitting an unknown email sends nothing and shows the same message and status as a known one.
-- [ ] The form and the API both reject a missing or invalid email.
-- [ ] Requesting a reset does not change the password or end any session.
+- [x] Submitting the email of a confirmed account sends an en-US email with a link to `/auth/reset-password` that contains a token.
+- [x] Submitting the email of an unconfirmed account sends a new confirmation link instead of a reset link.
+- [x] Submitting an unknown email sends nothing. The message, status, and response time are the same in all three cases, because the API answers before it looks up the account.
+- [x] The fourth request for one email, or the eleventh from one IP address, within an hour returns 429, sends no email, and shows "Too many attempts. Try again later."
+- [x] When the email cannot be sent, the failure is logged without the address, the attempt does not count, and the user can request again.
+- [x] The form and the API both reject a missing or invalid email.
+- [x] Requesting a reset does not change the password or end any session.
 
 Setting the new password:
 
-- [ ] A valid link shows a form with the new password and its confirmation.
-- [ ] A used, expired, changed, or missing token shows an error with a link to request a new one, and the password stays the same.
-- [ ] The form and the API both reject a password outside the shared rule and a confirmation that does not match. After such an error, the user can correct it and submit again without a new link.
-- [ ] After a successful reset, the new password works, the old one does not, and the link cannot be used again.
-- [ ] After a successful reset, every session the user had before no longer works.
+- [x] A valid link shows a form with the new password and its confirmation.
+- [x] A used, expired, changed, or missing token shows an error with a link to request a new one, and the password stays the same.
+- [x] The form and the API both reject a password outside the shared rule and a confirmation that does not match. After such an error, the user can correct it and submit again without a new link.
+- [x] After a successful reset, the user arrives at `/auth/sign-in` with a message that the password was changed. The new password works, the old one does not, and the link cannot be used again.
+- [x] After a successful reset, every session the user had before no longer works.
 
 Quality:
 
-- [ ] Passwords and tokens never appear in logs or response bodies, and the token is removed from the browser's address after it is read.
-- [ ] Pages work with the keyboard alone and on mobile, tablet, and desktop widths.
+- [x] Passwords and tokens never appear in logs or response bodies, and the token is removed from the browser's address after it is read.
+- [x] Pages work with the keyboard alone and on mobile, tablet, and desktop widths.
 - [ ] The checks in `.docs/QA.md` pass, and one email is confirmed by hand in the Mailtrap Sandbox.
 
 ## What to do
@@ -90,6 +93,9 @@ A user who forgot their password can set a new one from an email link and sign i
 - **Shared decision:** Automated tests use a fake email provider. — *Rationale:* tests need no account or internet connection. ; *Impact:* delivery through Mailtrap is checked by hand.
 - **Shared decision:** Email links work once and expire after 1 hour. — *Rationale:* limits how long a leaked link is useful. ; *Impact:* the same limit applies to confirmation and reset links.
 - **Decision:** Cover "forgot my password" and "password reset" in one spec. — *Rationale:* they are one user flow. ; *Impact:* two pages in one branch.
-- **Open question:** Is the user signed in after the reset, or sent to `/auth/sign-in`? Recommended: sent to sign in, which confirms that the new password works. — *Owner:* user, at refinement.
-- **Open question:** What happens when the account exists but is unconfirmed? — *Owner:* user, at refinement.
-- **Open question:** How many resets can be requested per hour? Recommended: the same limits as `004-sign-up`, 3 per email and 10 per IP address. — *Owner:* user, at refinement.
+- **Decision:** After a reset, the user signs in with the new password. — *Rationale:* it confirms that the password works. ; *Impact:* one more step.
+- **Decision:** An unconfirmed account gets a confirmation link instead of a reset link. — *Rationale:* chosen by the user; it keeps the two flows separate. ; *Impact:* someone who also forgot the password must request a reset after confirming. If a stranger signed up with that email, confirming activates the stranger's password, a risk `004-sign-up` already accepts; a reset then replaces it.
+- **Decision:** Allow 3 requests per email and 10 per IP address each hour. — *Rationale:* the same limits as sign-up, against email flooding. ; *Impact:* a stranger can use up the requests for another email for an hour.
+- **Decision:** Answer first and send the email afterwards. — *Rationale:* a slower answer or a sending error would reveal which emails have accounts. ; *Impact:* the user is not told when sending fails, and the hosting must let work finish after the response.
+- **Decision:** A reset does not lift the wait after failed sign-ins. — *Rationale:* keeps one simple rule. ; *Impact:* a blocked user may wait up to 15 minutes after a reset.
+- **Open questions:** None.

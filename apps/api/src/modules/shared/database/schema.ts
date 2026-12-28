@@ -26,7 +26,10 @@ export const users = appSchema.table("users", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const emailTokenPurpose = appSchema.enum("email_token_purpose", ["confirm_account"]);
+export const emailTokenPurpose = appSchema.enum("email_token_purpose", [
+  "confirm_account",
+  "reset_password",
+]);
 
 export const emailTokens = appSchema.table(
   "email_tokens",
@@ -77,7 +80,7 @@ export const attempts = appSchema.table(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     // Checked only by TypeScript, so that a new kind needs no migration.
-    kind: text("kind", { enum: ["sign_up", "sign_in"] }).notNull(),
+    kind: text("kind", { enum: ["sign_up", "sign_in", "forgot_password"] }).notNull(),
     email: text("email").notNull(),
     ipAddress: text("ip_address").notNull(),
     createdAt,

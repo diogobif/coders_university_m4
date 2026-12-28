@@ -6,6 +6,7 @@ import {
   Module,
   type OnApplicationShutdown,
 } from "@nestjs/common";
+import { BackgroundTasks } from "./background/background-tasks";
 import { APP_CONFIG, type AppConfig } from "./config/config";
 import { connectToDatabase, DATABASE, type DatabaseConnection } from "./database/database";
 import { createEmailProvider } from "./email/create-email-provider";
@@ -23,7 +24,10 @@ export interface SharedModuleOptions {
 @Global()
 @Module({})
 export class SharedModule implements OnApplicationShutdown {
-  constructor(@Inject(CONNECTION) private readonly connection: DatabaseConnection) {}
+  constructor(
+    @Inject(CONNECTION) private readonly connection: DatabaseConnection,
+    @Inject(BackgroundTasks) private readonly background: BackgroundTasks,
+  ) {}
 
   static forRoot({ config, connection }: SharedModuleOptions): DynamicModule {
     const logger = new Logger("Database");
@@ -44,6 +48,10 @@ export class SharedModule implements OnApplicationShutdown {
           inject: [CONNECTION],
           useFactory: ({ database }: DatabaseConnection) => database,
         },
+        {
+          provide: BackgroundTasks,
+          useFactory: () => new BackgroundTasks(new Logger("Background")),
+        },
         { provide: EMAIL_PROVIDER, useFactory: () => createEmailProvider(config.email) },
         {
           provide: EmailService,
@@ -51,11 +59,13 @@ export class SharedModule implements OnApplicationShutdown {
           useFactory: (provider: EmailProvider) => new EmailService(provider, config.emailFrom),
         },
       ],
-      exports: [APP_CONFIG, DATABASE, EmailService],
+      exports: [APP_CONFIG, BackgroundTasks, DATABASE, EmailService],
     };
   }
 
   async onApplicationShutdown(): Promise<void> {
+    // New requests are no longer accepted. The remaining work still needs the database.
+    await this.background.finish();
     await this.connection.close();
   }
 }

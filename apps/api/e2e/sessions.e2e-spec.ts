@@ -100,6 +100,16 @@ describe("sessions in the database (e2e)", () => {
     expect(await sessionsOf(ana.id)).toEqual([]);
   });
 
+  it("does not start, or end the earlier one, when the checked password changed", async () => {
+    const ana = await addUser(connection.database, { passwordHash: "new hash" });
+    const current = createSession(daysAgo(1));
+    expect(await repository.start(ana.id, current, "new hash")).toBe(true);
+    expect(await repository.start(ana.id, createSession(), "old hash")).toBe(false);
+    expect(await sessionsOf(ana.id)).toMatchObject([
+      { tokenHash: current.tokenHash, endedAt: null },
+    ]);
+  });
+
   it("does not extend a session that has ended", async () => {
     const ana = await addUser(connection.database);
     await repository.start(ana.id, createSession());

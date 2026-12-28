@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { CircleAlertIcon, InfoIcon } from "lucide-react";
+import { CircleAlertIcon, CircleCheckIcon, InfoIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -79,14 +79,7 @@ export function SignInPage({
         })}
       >
         <FieldGroup>
-          {notice && !signIn.error ? (
-            <Alert>
-              <InfoIcon aria-hidden="true" />
-              <AlertDescription className="text-foreground">
-                {signInNotices[notice]}
-              </AlertDescription>
-            </Alert>
-          ) : null}
+          {notice && !signIn.error ? <Notice {...signInNotices[notice]} /> : null}
           {signIn.error ? (
             <Alert variant="destructive">
               <CircleAlertIcon aria-hidden="true" />
@@ -132,12 +125,32 @@ export function SignInPage({
         </FieldGroup>
       </form>
 
-      <p className="text-muted-foreground">
-        New here?{" "}
-        <Link to="/auth/sign-up" className={textLink}>
-          Create an account
-        </Link>
-      </p>
+      <div className="flex flex-col gap-3">
+        <p>
+          <Link to="/auth/forgot-password" className={textLink}>
+            Forgot my password
+          </Link>
+        </p>
+        <p className="text-muted-foreground">
+          New here?{" "}
+          <Link to="/auth/sign-up" className={textLink}>
+            Create an account
+          </Link>
+        </p>
+      </div>
     </div>
+  );
+}
+
+function Notice({ message, isSuccess }: { message: string; isSuccess: boolean }) {
+  const Icon = isSuccess ? CircleCheckIcon : InfoIcon;
+  return (
+    <Alert
+      role={isSuccess ? "status" : "alert"}
+      className={isSuccess ? "bg-secondary text-secondary-foreground" : undefined}
+    >
+      <Icon aria-hidden="true" />
+      <AlertDescription className="text-foreground">{message}</AlertDescription>
+    </Alert>
   );
 }

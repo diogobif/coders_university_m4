@@ -1,0 +1,1 @@
+ALTER TYPE "app"."email_token_purpose" ADD VALUE 'reset_password';

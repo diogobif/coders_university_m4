@@ -9,7 +9,10 @@ import {
 } from "@tanstack/react-router";
 import { useCallback } from "react";
 import { ConfirmAccountPage } from "./modules/auth/confirm-account-page";
+import { ForgotPasswordPage } from "./modules/auth/forgot-password-page";
+import { parseLinkToken } from "./modules/auth/link-token";
 import { PrivateLayout } from "./modules/auth/private-layout";
+import { ResetPasswordPage } from "./modules/auth/reset-password-page";
 import { isSignedOutError, sessionQuery, wasReplaced } from "./modules/auth/session";
 import { parseSignInNotice, type SignInNotice } from "./modules/auth/sign-in-notice";
 import { SignInPage } from "./modules/auth/sign-in-page";
@@ -95,12 +98,16 @@ const signInRoute = createRoute({
   },
 });
 
+const forgotPasswordRoute = createRoute({
+  getParentRoute: () => visitorRoute,
+  path: "/auth/forgot-password",
+  component: ForgotPasswordPage,
+});
+
 const confirmAccountRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/auth/confirm-account",
-  validateSearch: ({ token }: Record<string, unknown>): { token?: string } => ({
-    token: typeof token === "string" && token !== "" ? token : undefined,
-  }),
+  validateSearch: parseLinkToken,
   component: function ConfirmAccountRoute() {
     const { token } = confirmAccountRoute.useSearch();
     const navigate = confirmAccountRoute.useNavigate();
@@ -114,6 +121,37 @@ const confirmAccountRoute = createRoute({
         token={token}
         removeTokenFromAddress={removeToken}
         onConfirmed={openHome}
+      />
+    );
+  },
+});
+
+const resetPasswordRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/auth/reset-password",
+  validateSearch: parseLinkToken,
+  component: function ResetPasswordRoute() {
+    const { token } = resetPasswordRoute.useSearch();
+    const navigate = resetPasswordRoute.useNavigate();
+    const queryClient = useQueryClient();
+    const removeToken = useCallback(
+      () => void navigate({ to: "/auth/reset-password", search: {}, replace: true }),
+      [navigate],
+    );
+    const openSignIn = useCallback(async () => {
+      await navigate({
+        to: "/auth/sign-in",
+        search: { notice: "password-changed" },
+        replace: true,
+      });
+      // The reset ended the session. This page uses a query too, so they are removed afterwards.
+      queryClient.removeQueries();
+    }, [navigate, queryClient]);
+    return (
+      <ResetPasswordPage
+        token={token}
+        removeTokenFromAddress={removeToken}
+        onPasswordChanged={openSignIn}
       />
     );
   },
@@ -165,8 +203,9 @@ const unknownPrivateRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   startRoute,
-  visitorRoute.addChildren([signUpRoute, signInRoute]),
+  visitorRoute.addChildren([signUpRoute, signInRoute, forgotPasswordRoute]),
   confirmAccountRoute,
+  resetPasswordRoute,
   privateRoute.addChildren([homeRoute, unknownPrivateRoute]),
 ]);
 
