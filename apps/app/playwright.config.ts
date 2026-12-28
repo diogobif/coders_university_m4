@@ -20,7 +20,8 @@ export default defineConfig({
       url: `${apiUrl}/api/v1/health`,
       reuseExistingServer: false,
       cwd: path.resolve(import.meta.dirname, "../api"),
-      env: { PORT: "4174" },
+      // The API refuses browsers at any other address.
+      env: { PORT: "4174", WEB_URL: webUrl },
     },
     {
       command: "bunx vite --port 5174 --strictPort --host 127.0.0.1",

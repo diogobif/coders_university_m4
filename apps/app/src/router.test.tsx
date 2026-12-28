@@ -5,9 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAppRouter } from "./router";
 
 function open(path: string) {
-  const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
+  const queryClient = new QueryClient();
+  const history = createMemoryHistory({ initialEntries: [path] });
+  const router = createAppRouter(queryClient, history);
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
@@ -40,15 +42,28 @@ function describedBy(label: string) {
     .join(" ");
 }
 
+const noSession = async () =>
+  Response.json({ code: "not_signed_in", message: "You’re not signed in." }, { status: 401 });
+const anaSession = async () =>
+  Response.json({ user: { firstName: "Ana", lastName: "Silva", email: "ana@example.com" } });
+const networkFailure = () => Promise.reject(new TypeError("fetch failed"));
+
+let session: () => Promise<Response>;
+
+/** Answers every request except the session check, which `session` answers. */
 function respondWith(response: () => Promise<Response>) {
   const request = vi.fn<typeof fetch>(response);
-  vi.stubGlobal("fetch", request);
+  vi.stubGlobal("fetch", (...call: Parameters<typeof fetch>) =>
+    call[0] === "/api/v1/auth/session" ? session() : request(...call),
+  );
   return request;
 }
 
 beforeEach(() => {
   // jsdom has no scrolling.
   vi.stubGlobal("scrollTo", vi.fn());
+  session = noSession;
+  respondWith(networkFailure);
 });
 
 afterEach(() => {
@@ -57,22 +72,161 @@ afterEach(() => {
 });
 
 describe("routes", () => {
-  it("sends the bare address to the sign-up page", async () => {
-    const router = open("/");
+  it.each(["/", "/app", "/app/missing"])("sends a visitor from %s to sign up", async (path) => {
+    const router = open(path);
     await screen.findByRole("heading", { level: 1, name: "Create your account" });
     expect(router.state.location.pathname).toBe("/auth/sign-up");
   });
 
-  it.each(["/missing", "/auth/confirm-account?token=abc", "/app"])(
-    "shows a not found page for %s",
+  it.each(["/", "/app", "/auth/sign-up"])("sends a signed-in user from %s home", async (path) => {
+    session = anaSession;
+    const router = open(path);
+    await screen.findByRole("heading", { level: 1, name: "Welcome, Ana" });
+    expect(router.state.location.pathname).toBe("/app");
+  });
+
+  it("shows nothing private while the session is being checked", async () => {
+    session = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return anaSession();
+    };
+    open("/app");
+    // Shown only when the check is slow.
+    await screen.findByRole("status", { name: "Loading" }, { timeout: 3000 });
+    expect(screen.queryByText(/Welcome/)).toBeNull();
+    await screen.findByRole("heading", { name: "Welcome, Ana" }, { timeout: 3000 });
+  });
+
+  it("offers a retry instead of redirecting when the session cannot be checked", async () => {
+    session = networkFailure;
+    const router = open("/app");
+    const heading = await screen.findByRole("heading", { name: "We couldn’t load this page" });
+    expect(document.activeElement).toBe(heading);
+    expect(router.state.location.pathname).toBe("/app");
+    screen.getByText("We couldn’t reach the server. Check your connection and try again.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() =>
+      expect(screen.getByRole<HTMLButtonElement>("button", { name: "Try again" }).disabled).toBe(
+        false,
+      ),
+    );
+    session = anaSession;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByRole("heading", { level: 1, name: "Welcome, Ana" });
+  });
+
+  it("opens the sign-up page when the session cannot be checked", async () => {
+    session = networkFailure;
+    const router = open("/auth/sign-up");
+    await screen.findByRole("heading", { level: 1, name: "Create your account" });
+    expect(router.state.location.pathname).toBe("/auth/sign-up");
+  });
+
+  it("shows a not found page for unknown addresses", async () => {
+    open("/missing");
+    await screen.findByRole("heading", { level: 1, name: "Page not found" });
+    expect(screen.getByRole("link", { name: "Create an account" }).getAttribute("href")).toBe(
+      "/auth/sign-up",
+    );
+  });
+
+  it("shows a signed-in user a not found page for unknown private addresses", async () => {
+    session = anaSession;
+    const router = open("/app/missing");
+    await screen.findByRole("heading", { level: 1, name: "Page not found" });
+    expect(router.state.location.pathname).toBe("/app/missing");
+  });
+});
+
+const link = "/auth/confirm-account?token=abc";
+const confirmed = async () => Response.json({ status: "confirmed" });
+const invalidLink = async () =>
+  Response.json({ code: "invalid_link", message: "This link is invalid." }, { status: 400 });
+
+function findConfirmButton() {
+  return screen.findByRole<HTMLButtonElement>("button", { name: "Confirm my account" });
+}
+
+describe("confirm account page", () => {
+  it("removes the token from the address and waits for the button", async () => {
+    const request = respondWith(confirmed);
+    const router = open(link);
+    await findConfirmButton();
+    await waitFor(() => expect(router.state.location.href).toBe("/auth/confirm-account"));
+    expect(router.history.length).toBe(1);
+    await findConfirmButton();
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("confirms the account and opens the home page", async () => {
+    const request = respondWith(async () => {
+      session = anaSession;
+      return confirmed();
+    });
+    const router = open(link);
+    fireEvent.click(await findConfirmButton());
+
+    const heading = await screen.findByRole("heading", { level: 1, name: "Welcome, Ana" });
+    expect(document.activeElement).toBe(heading);
+    expect(router.state.location.pathname).toBe("/app");
+    expect(request).toHaveBeenCalledTimes(1);
+    const [url, init] = request.mock.calls[0]!;
+    expect(url).toBe("/api/v1/auth/confirm-account");
+    expect(JSON.parse(String(init?.body))).toEqual({ token: "abc" });
+  });
+
+  it("cannot be sent twice while waiting", async () => {
+    const request = respondWith(() => new Promise(() => undefined));
+    open(link);
+    fireEvent.click(await findConfirmButton());
+    const button = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Confirming your account…",
+    });
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("explains a rejected link and leads to sign-up", async () => {
+    respondWith(invalidLink);
+    open(link);
+    fireEvent.click(await findConfirmButton());
+    const heading = await screen.findByRole("heading", { name: "This link doesn’t work" });
+    expect(document.activeElement).toBe(heading);
+    expect(screen.getByRole("link", { name: "Sign up again" }).getAttribute("href")).toBe(
+      "/auth/sign-up",
+    );
+  });
+
+  it.each(["/auth/confirm-account", "/auth/confirm-account?token="])(
+    "explains the missing token in %s",
     async (path) => {
+      const request = respondWith(confirmed);
       open(path);
-      await screen.findByRole("heading", { level: 1, name: "Page not found" });
-      expect(screen.getByRole("link", { name: "Create an account" }).getAttribute("href")).toBe(
-        "/auth/sign-up",
-      );
+      await screen.findByRole("heading", { name: "This link doesn’t work" });
+      expect(request).not.toHaveBeenCalled();
     },
   );
+
+  it("keeps the link usable when the network fails", async () => {
+    respondWith(networkFailure);
+    open(link);
+    fireEvent.click(await findConfirmButton());
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "We couldn’t reach the server. Check your connection and try again.",
+    );
+    const request = respondWith(confirmed);
+    fireEvent.click(await findConfirmButton());
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+  });
+
+  it("opens for a signed-in user", async () => {
+    session = anaSession;
+    const router = open(link);
+    await findConfirmButton();
+    expect(router.state.location.pathname).toBe("/auth/confirm-account");
+  });
 });
 
 describe("sign-up page", () => {
@@ -151,7 +305,7 @@ describe("sign-up page", () => {
   });
 
   it.each([
-    ["the network fails", () => Promise.reject(new TypeError("fetch failed"))],
+    ["the network fails", networkFailure],
     [
       "a proxy answers instead of the API",
       async () => new Response("Bad gateway", { status: 502 }),

@@ -43,6 +43,7 @@ This repository is a TypeScript monorepo managed with Turborepo and Bun workspac
 
 - **API framework:** Nest.js (`apps/api`, compiled with `tsc` to CommonJS `dist/` and run with `node dist/main.js`)
 - **Authentication:** our own, in `apps/api` (`.adrs/0006-own-authentication.md`)
+- **Sessions:** a random token in an `HttpOnly` cookie, checked in the database on every private request, with one active session per user (`.adrs/0010-cookie-sessions.md`)
 - **Database access:** Drizzle over a direct `pg` connection (`.adrs/0007-drizzle-and-pglite.md`)
 - **Password hashing:** bcrypt
 - **Validation:** Zod
@@ -67,9 +68,14 @@ This repository is a TypeScript monorepo managed with Turborepo and Bun workspac
   - **Interface:** HTTP handlers/endpoints/controllers and transport adapters.
 - **Shared module:** cross-cutting, reusable code lives in a dedicated shared module (e.g., `src/modules/shared`) when applicable. With one UI, UI components live directly in `apps/app`; there is no shared UI package.
 
+## Access Control
+
+- **API:** every endpoint requires an active session unless it is marked with `@Public()`. Requests that change data are accepted only from the web app's address.
+- **Web app:** pages under `/app` check the session before they are shown. This is for convenience; the API protects the data.
+
 ## Current State vs. Target State
 
-- **Current state:** One API (`apps/api`, Nest.js) and one web app (`apps/app`, React + Vite) with sign-up as the first feature, a local LGTM Compose definition, and a local Supabase database. Decisions are recorded in `.adrs/`.
+- **Current state:** One API (`apps/api`, Nest.js) and one web app (`apps/app`, React + Vite) with sign-up, account confirmation, sessions, and an empty private home page, a local LGTM Compose definition, and a local Supabase database. Decisions are recorded in `.adrs/`.
 - **Target state:** Full product platform described in `BUSINESS.md` with agent management, external connectors, backend services, and observability.
 
 When implementing features, prefer decisions that move the codebase toward the target architecture without adding unnecessary complexity for the current scope.

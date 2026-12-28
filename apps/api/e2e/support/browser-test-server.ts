@@ -5,7 +5,7 @@ import { startTestApp } from "./test-app";
  * provider. Run with Bun, which reads TypeScript directly.
  */
 async function start(): Promise<void> {
-  const test = await startTestApp();
+  const test = await startTestApp({ environment: { WEB_URL: process.env.WEB_URL ?? "" } });
 
   // Lets the tests read the emails that the API "sent". This route exists only here.
   test.app.getHttpAdapter().get("/test/emails", (_request: unknown, response: unknown) => {

@@ -6,7 +6,7 @@ import { createAppRouter } from "./router";
 import "./styles.css";
 
 const queryClient = new QueryClient();
-const router = createAppRouter();
+const router = createAppRouter(queryClient);
 
 const rootElement = document.getElementById("root");
 if (!rootElement) {

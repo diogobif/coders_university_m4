@@ -12,7 +12,7 @@ async function signUp(page: Page, email: string) {
   await page.getByRole("button", { name: "Create account" }).click();
 }
 
-test("the bare address leads to the sign-up page", async ({ page }) => {
+test("the bare address leads a visitor to the sign-up page", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL("/auth/sign-up");
   await expect(page).toHaveTitle("Create your account");
@@ -71,7 +71,7 @@ test("the fourth sign-up for one email is stopped", async ({ page }) => {
 });
 
 test("an unknown address shows a way back", async ({ page }) => {
-  await page.goto("/auth/confirm-account?token=abc");
+  await page.goto("/missing");
   await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
   await page.getByRole("link", { name: "Create an account" }).click();
   await expect(page).toHaveURL("/auth/sign-up");

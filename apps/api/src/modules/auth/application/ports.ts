@@ -1,6 +1,8 @@
 import type { NewEmailToken } from "../domain/email-token";
+import type { NewSession, SessionTimes } from "../domain/session";
 
 export const ACCOUNTS = Symbol("ACCOUNTS");
+export const SESSIONS = Symbol("SESSIONS");
 export const SIGN_UP_ATTEMPTS = Symbol("SIGN_UP_ATTEMPTS");
 export const PASSWORD_HASHER = Symbol("PASSWORD_HASHER");
 
@@ -22,6 +24,29 @@ export interface Accounts {
     account: UnconfirmedAccount,
     token: Pick<NewEmailToken, "tokenHash" | "expiresAt">,
   ): Promise<SaveResult>;
+
+  /**
+   * Uses up a confirmation token, confirms its account, and starts the session, all or nothing.
+   * Returns false when the token does not exist or has expired.
+   */
+  confirm(tokenHash: string, session: StoredSession): Promise<boolean>;
+}
+
+/** The token itself is never stored. */
+export type StoredSession = Omit<NewSession, "token">;
+
+export interface ActiveSession {
+  id: string;
+  user: { id: string; firstName: string; lastName: string; email: string };
+}
+
+export interface Sessions {
+  /** Starts a session and ends the user's earlier one as replaced. */
+  start(userId: string, session: StoredSession): Promise<void>;
+  /** Finds a session that has not ended or expired. */
+  findActive(tokenHash: string, now: Date): Promise<(ActiveSession & SessionTimes) | undefined>;
+  /** Returns false when the session ended in the meantime. */
+  extend(id: string, expiresAt: Date): Promise<boolean>;
 }
 
 export interface SignUpAttempts {

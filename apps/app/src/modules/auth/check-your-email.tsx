@@ -1,21 +1,10 @@
-import { useEffect, useRef } from "react";
+import { FocusedHeading } from "../shared/focused-heading";
 
 export function CheckYourEmail({ email }: { email: string }) {
-  const heading = useRef<HTMLHeadingElement>(null);
-
-  // The form is gone, so move focus here. Screen readers then announce the result.
-  useEffect(() => heading.current?.focus(), []);
-
   return (
     <div className="flex flex-col gap-4">
       <title>Check your email</title>
-      <h1
-        ref={heading}
-        tabIndex={-1}
-        className="text-3xl font-semibold tracking-tight text-balance outline-none"
-      >
-        Check your email
-      </h1>
+      <FocusedHeading>Check your email</FocusedHeading>
       <p>
         We sent an email to <strong className="font-semibold wrap-anywhere">{email}</strong>. Follow
         the instructions in it to continue.

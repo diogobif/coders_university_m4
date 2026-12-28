@@ -1,7 +1,7 @@
 # Confirm Account
 
-Status: Draft
-Source: User request on 2026-12-27, split with `/breakdown-specs` and approved as a list on the same day. Original prompt:
+Status: Implemented
+Source: User request on 2026-12-27, split with `/breakdown-specs` and approved as a list on the same day. Refined with the user on 2026-12-28. Original prompt:
 
 > we must implement the authentication flow like bellow:
 > -sign-up: users will create their account using name, last name, email, password and repeat password (password and repeat password must match). At the end we should send a confirmation account email with a link for the platform. the email must contain a token that we will use to confirm the account, creating a new session and leading the user to the platform home page.
@@ -42,26 +42,27 @@ Confirming the email address proves that the account's owner can receive message
 
 ## Acceptance Criteria
 
-- [ ] Opening a valid link confirms the account, starts a session, and leads the user to `/app`.
-- [ ] A used, expired, changed, or missing token starts no session and shows an error that explains what to do next.
-- [ ] The session cookie is `HttpOnly`, `SameSite=Lax`, and `Secure` in production. Tokens never appear in a response body, in browser storage, or in logs.
-- [ ] The token is removed from the browser's address once it has been used.
-- [ ] Starting this session ends any earlier session of the same user.
-- [ ] `/app` shows a home page with the user's first name, and reloading it keeps the user signed in.
-- [ ] Opening any `/app/*` page without an active session redirects to `/auth/sign-up`, without briefly showing private content. `006-sign-in` changes this to the sign-in page.
-- [ ] Private endpoints return 401 without an active session. Endpoints are private unless explicitly marked as public.
-- [ ] An active user's session is extended without them noticing, and an expired session gives no access.
-- [ ] `/` redirects to `/app`.
-- [ ] Requests that change data are rejected when they come from another site.
-- [ ] Pages work with the keyboard alone and on mobile, tablet, and desktop widths, and screen readers announce the confirmation result.
-- [ ] The checks in `.docs/QA.md` pass.
+- [x] Opening a valid link shows a "Confirm my account" button, and nothing changes until it is pressed. Pressing it confirms the account, starts a session, and leads the user to `/app`.
+- [x] A used, expired, changed, or missing token starts no session and shows an error with a link to `/auth/sign-up`, where signing up again sends a new link.
+- [x] The session cookie is `HttpOnly`, `SameSite=Lax`, and `Secure` in production. Tokens never appear in a response body, in browser storage, or in logs.
+- [x] The token is removed from the browser's address as soon as the page has read it.
+- [ ] Starting this session ends any earlier session of the same user, including when two start at the same time. The database itself prevents two active sessions for one user, and the ended session is kept with the reason it ended.
+- [x] `/app` shows a home page with the user's first name, and reloading it keeps the user signed in.
+- [x] Opening any `/app/*` page without an active session redirects to `/auth/sign-up`, without briefly showing private content. `006-sign-in` changes this to the sign-in page.
+- [x] Private endpoints return 401 without an active session. Endpoints are private unless explicitly marked as public.
+- [x] Using the app extends the session to 7 days from then, up to 30 days after it started. It survives closing the browser. An expired session gives no access.
+- [x] A signed-in user who opens an `/auth/*` page is sent to `/app`, except on pages opened from email links.
+- [x] `/` redirects to `/app`.
+- [x] Requests that change data are rejected when they come from another site.
+- [x] Pages work with the keyboard alone and on mobile, tablet, and desktop widths, and screen readers announce the confirmation result.
+- [x] The checks in `.docs/QA.md` pass.
 
 ## What to do
 
 1. Add the confirmation use case and endpoint to the authentication slice.
 2. Add the sessions table, the session cookie, renewal, the origin check, and the rule that endpoints are private by default.
 3. Add the session endpoint.
-4. Build the confirmation page with its loading, success, and error states.
+4. Build the confirmation page with its button, loading, and error states.
 5. Add the protected `/app/*` area and the simple home page.
 6. Cover valid, used, expired, and missing tokens, session renewal, and private access with tests.
 7. Write an ADR for the cookie session and document it in `.docs/ARCHITECTURE.md`.
@@ -74,7 +75,7 @@ Confirming the email address proves that the account's owner can receive message
 
 ## Result
 
-A new user opens the link from the email and arrives signed in at the home page. To verify by hand, sign up, open the link from the Mailtrap Sandbox, check that `/app` opens, then open the same link again and check that it is rejected.
+A new user opens the link from the email, presses the button, and arrives signed in at the home page. To verify by hand, sign up, open the link from the Mailtrap Sandbox, press the button, check that `/app` opens, then open the same link again, press the button, and check that it is rejected.
 
 ## Decisions & Open Questions
 
@@ -83,7 +84,9 @@ A new user opens the link from the email and arrives signed in at the home page.
 - **Shared decision:** Keep the session in a secure `HttpOnly` cookie set by the API, with `SameSite=Lax` and an origin check against CSRF. The API renews the session. — *Rationale:* scripts on the page cannot read it. ; *Impact:* the web app and API must share one address, through the Vite proxy locally and an equivalent rule in production.
 - **Shared decision:** A user has one active session. Starting a session in any flow ends the earlier ones, and private requests check in our database that the session is still active. — *Rationale:* required by the prompt. ; *Impact:* every private request includes a database query.
 - **Shared decision:** Email links work once and expire after 1 hour. — *Rationale:* limits how long a leaked link is useful. ; *Impact:* the same limit applies to confirmation and reset links.
-- **Open question:** How does a user get a new link when theirs has expired? Without one, they cannot use their account. Recommended: the error page links to `/auth/sign-up`, because signing up again sends a new link (`004-sign-up`); the trade-off is filling in the form again. — *Owner:* user, at refinement.
-- **Open question:** Is the account confirmed as soon as the page opens, or after pressing a button? Recommended: as soon as it opens, as the prompt describes; the trade-off is that email scanners that open links and run scripts could use the token first. — *Owner:* user, at refinement.
-- **Open question:** How long does a user stay signed in without activity, and does closing the browser end the session? — *Owner:* user, at refinement.
-- **Open question:** What happens when a signed-in user opens an `/auth/*` page? Recommended: redirect to `/app`, except for links from emails. — *Owner:* user, at refinement.
+- **Decision:** The account is confirmed when the user presses a button. — *Rationale:* chosen by the user; email scanners that open links cannot use up the token. ; *Impact:* one extra click for everyone.
+- **Decision:** A session lasts 7 days without use and 30 days at most, and survives closing the browser. — *Rationale:* regular users stay signed in, and a stolen session has a limit. ; *Impact:* users of shared computers must sign out, which `006-sign-in` adds.
+- **Decision:** A rejected link leads to the sign-up page. — *Rationale:* signing up again already sends a new link (`004-sign-up`). ; *Impact:* the user fills in the form again.
+- **Decision:** A signed-in user is sent from `/auth/*` to `/app`, except on pages opened from email links. — *Rationale:* those pages are of no use when signed in, but email links must always work. ; *Impact:* sign-up now checks for a session first.
+- **Decision:** Ended sessions are kept with a reason until they are 30 days old. — *Rationale:* `006-sign-in` explains why a device was signed out. ; *Impact:* old rows are deleted when the user starts a new session.
+- **Open questions:** None.

@@ -1,4 +1,14 @@
-import { index, pgSchema, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { isNull, sql } from "drizzle-orm";
+import {
+  check,
+  index,
+  pgSchema,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 // Supabase's data API exposes only `public` and `graphql_public`, so these tables stay private.
 export const appSchema = pgSchema("app");
@@ -31,6 +41,35 @@ export const emailTokens = appSchema.table(
     createdAt,
   },
   (table) => [unique("email_tokens_user_id_purpose_unique").on(table.userId, table.purpose)],
+);
+
+export const sessionEndReason = appSchema.enum("session_end_reason", [
+  "replaced",
+  "signed_out",
+  "password_reset",
+]);
+
+export const sessions = appSchema.table(
+  "sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    createdAt,
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    endReason: sessionEndReason("end_reason"),
+  },
+  (table) => [
+    uniqueIndex("sessions_one_active_per_user").on(table.userId).where(isNull(table.endedAt)),
+    index("sessions_user_id_created_at_index").on(table.userId, table.createdAt),
+    check(
+      "sessions_ended_with_reason",
+      sql`(${table.endedAt} is null) = (${table.endReason} is null)`,
+    ),
+  ],
 );
 
 export const signUpAttempts = appSchema.table(

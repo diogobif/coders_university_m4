@@ -1,9 +1,11 @@
 import { Body, Controller, HttpCode, HttpStatus, Inject, Ip, Post } from "@nestjs/common";
 import { ApiError } from "../../shared/http/api-error";
+import { Public } from "../../shared/http/public";
 import { validate } from "../../shared/http/validate";
 import { SignUp } from "../application/sign-up";
 import { signUpSchema } from "./sign-up.schema";
 
+@Public()
 @Controller("auth/sign-up")
 export class SignUpController {
   constructor(@Inject(SignUp) private readonly signUp: SignUp) {}

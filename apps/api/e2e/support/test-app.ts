@@ -1,7 +1,8 @@
 import "reflect-metadata";
 import type { Server } from "node:http";
-import type { NestExpressApplication } from "@nestjs/platform-express";
+import type { LoggerService, Type } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
+import type { NestExpressApplication } from "@nestjs/platform-express";
 import { AppModule } from "../../src/app.module";
 import { configureApp } from "../../src/configure-app";
 import { loadConfig } from "../../src/modules/shared/config/config";
@@ -18,7 +19,18 @@ export interface TestApp {
   close: () => Promise<void>;
 }
 
-export async function startTestApp(): Promise<TestApp> {
+export interface TestAppOptions {
+  /** Added to the test environment variables, or replacing them. */
+  environment?: Record<string, string>;
+  logger?: LoggerService;
+  extraModules?: Type[];
+}
+
+export async function startTestApp({
+  environment,
+  logger,
+  extraModules = [],
+}: TestAppOptions = {}): Promise<TestApp> {
   const connection = await createTestDatabase();
   const config = loadConfig({
     APP_ENV: "test",
@@ -26,10 +38,12 @@ export async function startTestApp(): Promise<TestApp> {
     DATABASE_URL: "postgresql://unused.test/unused",
     EMAIL_FROM: "no-reply@web.test",
     TRUST_PROXY_HOPS: "1",
+    ...environment,
   });
+  const { imports = [], ...appModule } = AppModule.forRoot({ config, connection });
   const app = await NestFactory.create<NestExpressApplication>(
-    AppModule.forRoot({ config, connection }),
-    { logger: false },
+    { ...appModule, imports: [...imports, ...extraModules] },
+    { logger: logger ?? false },
   );
   configureApp(app, config);
   await app.init();

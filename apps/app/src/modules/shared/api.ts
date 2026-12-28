@@ -13,6 +13,8 @@ export class ApiError extends Error {
   constructor(
     readonly code: string,
     message: string,
+    /** Undefined when the API did not answer. */
+    readonly status?: number,
     readonly fields: Record<string, string> = {},
   ) {
     super(message);
@@ -26,24 +28,41 @@ function unreachable(): ApiError {
   );
 }
 
-export async function postToApi(path: string, body: object): Promise<void> {
+async function callApi(path: string, init?: RequestInit): Promise<Response> {
   let response: Response;
   try {
-    response = await fetch(`/api/v1${path}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
+    response = await fetch(`/api/v1${path}`, init);
   } catch {
     throw unreachable();
   }
   if (response.ok) {
-    return;
+    return response;
   }
   // A proxy answers in its own format when the API is down.
   const error = errorSchema.safeParse(await response.json().catch(() => undefined));
   if (!error.success) {
     throw unreachable();
   }
-  throw new ApiError(error.data.code, error.data.message, error.data.fields);
+  const { code, message, fields } = error.data;
+  throw new ApiError(code, message, response.status, fields);
+}
+
+export async function postToApi(path: string, body: object): Promise<void> {
+  await callApi(path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function getFromApi<Schema extends z.ZodType>(
+  path: string,
+  schema: Schema,
+): Promise<z.output<Schema>> {
+  const response = await callApi(path);
+  const body = schema.safeParse(await response.json().catch(() => undefined));
+  if (!body.success) {
+    throw unreachable();
+  }
+  return body.data;
 }
