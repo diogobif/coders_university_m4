@@ -1,6 +1,6 @@
 # ADR 0006: Our Own Authentication on the Supabase Database
 
-Status: Accepted
+Status: Superseded by ADR 0013
 
 ## Context
 

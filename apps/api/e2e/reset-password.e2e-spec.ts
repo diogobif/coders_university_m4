@@ -1,15 +1,13 @@
 import type { LoggerService } from "@nestjs/common";
-import { compare, hash } from "bcrypt";
 import { eq, sql } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { PASSWORD_HASHER, type PasswordHasher } from "../src/modules/auth/application/ports";
-import { createEmailToken } from "../src/modules/auth/domain/email-token";
 import { createSession } from "../src/modules/auth/domain/session";
 import { DrizzleSessions } from "../src/modules/auth/infrastructure/drizzle-sessions";
-import { emailTokens, sessions, users } from "../src/modules/shared/database/schema";
+import { sessions } from "../src/modules/shared/database/schema";
+import { AuthUnavailableError } from "../src/modules/shared/http/auth-unavailable.error";
 import { startTestApp, type TestApp } from "./support/test-app";
-import { addUser } from "./support/users";
+import { addAccount } from "./support/users";
 
 const email = "ana@example.com";
 const oldPassword = "correct horse 1";
@@ -26,12 +24,9 @@ const logger: LoggerService = { log: record, error: record, warn: record };
 
 describe("resetting a password (e2e)", () => {
   let test: TestApp;
-  let oldHash: string;
 
   beforeAll(async () => {
     test = await startTestApp({ logger });
-    // A low cost keeps the tests quick.
-    oldHash = await hash(oldPassword, 4);
   });
 
   afterAll(async () => {
@@ -41,20 +36,13 @@ describe("resetting a password (e2e)", () => {
   beforeEach(async () => {
     logged.length = 0;
     await test.database.execute(sql`truncate app.users, app.attempts cascade`);
+    test.identity.reset();
   });
 
   /** Adds a user with a link, and returns the link's token. */
-  async function addUserWithLink({
-    purpose = "reset_password",
-    createdAt,
-  }: { purpose?: "reset_password" | "confirm_account"; createdAt?: Date } = {}) {
-    const user = await addUser(test.database, {
-      passwordHash: oldHash,
-      ...(purpose === "confirm_account" && { confirmedAt: null }),
-    });
-    const { token, ...stored } = createEmailToken(createdAt);
-    await test.database.insert(emailTokens).values({ ...stored, userId: user.id, purpose });
-    return { user, token };
+  async function addUserWithLink() {
+    const user = await addAccount(test, { password: oldPassword });
+    return { user, token: (await test.identity.createResetToken(email))! };
   }
 
   async function startSession(userId: string) {
@@ -81,13 +69,12 @@ describe("resetting a password (e2e)", () => {
     return request(test.server).get("/api/v1/auth/session").set("cookie", cookie);
   }
 
-  async function expectOldPassword() {
-    const [user] = await test.database.select().from(users).where(eq(users.email, email));
-    expect(user?.passwordHash).toBe(oldHash);
+  function expectOldPassword() {
+    expect(test.identity.find(email)?.password).toBe(oldPassword);
   }
 
   it("changes the password with the link from the email", async () => {
-    await addUser(test.database, { passwordHash: oldHash });
+    await addAccount(test, { password: oldPassword });
     test.emails.reset();
     await request(test.server).post("/api/v1/auth/forgot-password").send({ email }).expect(202);
     await test.finishBackgroundTasks();
@@ -106,7 +93,7 @@ describe("resetting a password (e2e)", () => {
     const { token } = await addUserWithLink();
     await validate({ token }).expect(200);
     await validate({ token }).expect(200);
-    await expectOldPassword();
+    expectOldPassword();
     expect((await reset({ token, ...form })).status).toBe(200);
   });
 
@@ -127,7 +114,7 @@ describe("resetting a password (e2e)", () => {
 
   it("ends the user's session and clears the cookie, but starts no new session", async () => {
     const { user, token } = await addUserWithLink();
-    const other = await addUser(test.database, { email: "bia@example.com" });
+    const other = await addAccount(test, { email: "bia@example.com" });
     const cookie = await startSession(user.id);
     const otherCookie = await startSession(other.id);
 
@@ -146,14 +133,12 @@ describe("resetting a password (e2e)", () => {
 
   it("starts no session for a sign-in that checked the old password just before", async () => {
     const { token } = await addUserWithLink();
-    const hasher = test.app.get<PasswordHasher>(PASSWORD_HASHER);
-    const matches = vi.spyOn(hasher, "matches").mockImplementationOnce(async (typed, stored) => {
-      const isMatch = await compare(typed, stored!);
+    const check = vi.spyOn(test.identity, "checkPassword").mockImplementationOnce(async () => {
       await reset({ token, ...form }).expect(200);
-      return isMatch;
+      return "correct";
     });
     const response = await signIn(oldPassword);
-    matches.mockRestore();
+    check.mockRestore();
 
     expect(response.status).toBe(401);
     expect(response.body.code).toBe("invalid_credentials");
@@ -172,21 +157,23 @@ describe("resetting a password (e2e)", () => {
     const response = await reset({ ...body, ...form }).expect(400);
     expect(response.body).toEqual(invalidLink);
     expect(response.headers["set-cookie"]).toBeUndefined();
-    await expectOldPassword();
+    expectOldPassword();
   });
 
   it("rejects an expired link", async () => {
-    const { token } = await addUserWithLink({ createdAt: new Date(Date.now() - 61 * 60_000) });
+    const { token } = await addUserWithLink();
+    test.identity.expireTokens();
     expect((await validate({ token }).expect(400)).body).toEqual(invalidLink);
     expect((await reset({ token, ...form }).expect(400)).body).toEqual(invalidLink);
-    await expectOldPassword();
+    expectOldPassword();
   });
 
   it("rejects a confirmation link, which still confirms the account", async () => {
-    const { token } = await addUserWithLink({ purpose: "confirm_account" });
+    await addAccount(test, { password: oldPassword, isConfirmed: false });
+    const { token } = (await test.identity.createConfirmationToken(email))!;
     expect((await validate({ token }).expect(400)).body).toEqual(invalidLink);
     expect((await reset({ token, ...form }).expect(400)).body).toEqual(invalidLink);
-    await expectOldPassword();
+    expectOldPassword();
     await request(test.server).post("/api/v1/auth/confirm-account").send({ token }).expect(200);
   });
 
@@ -212,7 +199,7 @@ describe("resetting a password (e2e)", () => {
     const response = await reset({ token, ...form, ...change }).expect(400);
     expect(response.body.code).toBe("validation_failed");
     expect(Object.keys(response.body.fields)).toEqual(fields);
-    await expectOldPassword();
+    expectOldPassword();
     await reset({ token, ...form }).expect(200);
   });
 
@@ -221,24 +208,37 @@ describe("resetting a password (e2e)", () => {
     await reset({ token, ...form })
       .set("origin", "http://evil.test")
       .expect(403);
-    await expectOldPassword();
+    expectOldPassword();
     const response = await reset({ token, ...form }).set("origin", "http://web.test");
     expect(response.status).toBe(200);
   });
 
   it("changes nothing when a step fails, and logs and returns nothing sensitive", async () => {
-    const { token } = await addUserWithLink();
+    const { user, token } = await addUserWithLink();
     await test.database.execute(sql`alter table app.sessions rename to hidden`);
     const failed = await reset({ token, ...form });
     await test.database.execute(sql`alter table app.hidden rename to sessions`);
     expect(failed.status).toBe(500);
     expect(logged.join("\n")).toContain("Database query failed");
-    await expectOldPassword();
+    expectOldPassword();
 
-    const changed = await reset({ token, ...form }).expect(200);
-    const [user] = await test.database.select().from(users);
-    const output = [...logged, failed.text, changed.text].join("\n");
-    for (const secret of [password, token, user!.passwordHash, email]) {
+    // The link was used up, so the user needs a new one.
+    expect((await reset({ token, ...form })).status).toBe(400);
+    const cookie = await startSession(user.id);
+    const next = (await test.identity.createResetToken(email))!;
+    const refuse = vi
+      .spyOn(test.identity, "setPassword")
+      .mockRejectedValueOnce(new AuthUnavailableError("down"));
+    const unavailable = await reset({ token: next, ...form });
+    refuse.mockRestore();
+    expect(unavailable.status).toBe(503);
+    expectOldPassword();
+    expect((await checkSession(cookie)).status).toBe(200);
+
+    const last = (await test.identity.createResetToken(email))!;
+    const changed = await reset({ token: last, ...form }).expect(200);
+    const output = [...logged, failed.text, unavailable.text, changed.text].join("\n");
+    for (const secret of [password, token, next, last, email]) {
       expect(output).not.toContain(secret);
     }
   });

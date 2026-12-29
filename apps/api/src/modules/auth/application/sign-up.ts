@@ -1,6 +1,6 @@
 import type { EmailService } from "../../shared/email/email.service";
-import { createEmailToken } from "../domain/email-token";
-import type { Accounts, Attempts, PasswordHasher } from "./ports";
+import { minimumTime } from "./minimum-time";
+import type { Accounts, Attempts, IdentityProvider } from "./ports";
 import { accountExistsEmail, confirmationEmail } from "./sign-up-emails";
 
 export interface SignUpInput {
@@ -10,11 +10,15 @@ export interface SignUpInput {
   password: string;
 }
 
+type Registration =
+  | { outcome: "saved"; token: string }
+  | { outcome: "confirmed"; firstName: string };
+
 export class SignUp {
   constructor(
     private readonly accounts: Accounts,
     private readonly attempts: Attempts,
-    private readonly hasher: PasswordHasher,
+    private readonly identity: IdentityProvider,
     private readonly emails: EmailService,
     private readonly webUrl: string,
   ) {}
@@ -27,17 +31,19 @@ export class SignUp {
     }
 
     try {
-      const { password, ...person } = input;
-      // Always hash, so that the response time does not reveal a confirmed account.
-      const passwordHash = await this.hasher.hash(password);
-      const { token, ...storedToken } = createEmailToken();
-      const result = await this.accounts.saveUnconfirmed({ ...person, passwordHash }, storedToken);
+      // The response time must not reveal a confirmed account, which takes less work.
+      const enoughTime = minimumTime();
+      const registration = await this.register(input);
+      await enoughTime();
 
       await this.emails.send(
         input.email,
-        result.outcome === "saved"
-          ? confirmationEmail(input.firstName, `${this.webUrl}/auth/confirm-account?token=${token}`)
-          : accountExistsEmail(result.firstName),
+        registration.outcome === "saved"
+          ? confirmationEmail(
+              input.firstName,
+              `${this.webUrl}/auth/confirm-account?token=${registration.token}`,
+            )
+          : accountExistsEmail(registration.firstName),
       );
     } catch (error) {
       // The user got no email, so the attempt should not count against them.
@@ -45,5 +51,27 @@ export class SignUp {
       throw error;
     }
     return "accepted";
+  }
+
+  /** Can be repeated after a failure halfway, because the account is not confirmed yet. */
+  private register({ password, ...person }: SignUpInput): Promise<Registration> {
+    const { email } = person;
+    // Otherwise two sign-ups could end with the link of one and the password of the other.
+    return this.accounts.signUpAlone(email, async (accounts) => {
+      if ((await this.identity.createAccount(email, password)) === undefined) {
+        // A new link stops the earlier one, so nobody can confirm while the password changes.
+        const existing = await this.identity.createConfirmationToken(email);
+        if (existing) {
+          await this.identity.setPassword(existing.userId, password);
+        }
+      }
+      const link = await this.identity.createConfirmationToken(email);
+      if (!link) {
+        const owner = await accounts.find(email);
+        return { outcome: "confirmed", firstName: owner?.firstName ?? "" };
+      }
+      await accounts.saveProfile({ id: link.userId, ...person });
+      return { outcome: "saved", token: link.token };
+    });
   }
 }

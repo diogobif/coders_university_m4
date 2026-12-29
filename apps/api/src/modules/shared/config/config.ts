@@ -12,7 +12,7 @@ const common = {
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
 };
 
-const storage = {
+const supabase = {
   SUPABASE_URL: z.url({ protocol: /^https?$/ }),
   SUPABASE_SECRET_KEY: required,
 };
@@ -21,13 +21,13 @@ const environmentSchema = z.discriminatedUnion("APP_ENV", [
   z.object({
     APP_ENV: z.literal("production"),
     ...common,
-    ...storage,
+    ...supabase,
     RESEND_API_KEY: required,
   }),
   z.object({
     APP_ENV: z.literal("development"),
     ...common,
-    ...storage,
+    ...supabase,
     MAILTRAP_API_TOKEN: required,
     MAILTRAP_INBOX_ID: z.string().regex(/^\d+$/),
   }),
@@ -39,7 +39,7 @@ export type EmailSettings =
   | { provider: "mailtrap"; apiToken: string; inboxId: string }
   | { provider: "fake" };
 
-export type StorageSettings =
+export type SupabaseSettings =
   | { provider: "supabase"; url: string; secretKey: string }
   | { provider: "fake" };
 
@@ -51,7 +51,7 @@ export interface AppConfig {
   emailFrom: string;
   trustProxyHops: number;
   email: EmailSettings;
-  storage: StorageSettings;
+  supabase: SupabaseSettings;
 }
 
 type Environment = z.infer<typeof environmentSchema>;
@@ -71,7 +71,7 @@ function emailSettings(environment: Environment): EmailSettings {
   }
 }
 
-function storageSettings(environment: Environment): StorageSettings {
+function supabaseSettings(environment: Environment): SupabaseSettings {
   if (environment.APP_ENV === "test") {
     return { provider: "fake" };
   }
@@ -106,6 +106,6 @@ export function loadConfig(source: Record<string, string | undefined>): AppConfi
     emailFrom: environment.EMAIL_FROM,
     trustProxyHops: environment.TRUST_PROXY_HOPS,
     email: emailSettings(environment),
-    storage: storageSettings(environment),
+    supabase: supabaseSettings(environment),
   };
 }

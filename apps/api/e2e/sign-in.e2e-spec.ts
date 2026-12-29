@@ -1,11 +1,10 @@
 import type { LoggerService } from "@nestjs/common";
-import { hash } from "bcrypt";
-import { eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import request from "supertest";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { attempts, sessions, users } from "../src/modules/shared/database/schema";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { attempts, sessions } from "../src/modules/shared/database/schema";
 import { startTestApp, type TestApp } from "./support/test-app";
-import { addUser } from "./support/users";
+import { addAccount } from "./support/users";
 
 const email = "ana@example.com";
 const password = "correct horse 1";
@@ -24,12 +23,9 @@ const logger: LoggerService = { log: record, error: record, warn: record };
 
 describe("POST /api/v1/auth/sign-in (e2e)", () => {
   let test: TestApp;
-  let passwordHash: string;
 
   beforeAll(async () => {
     test = await startTestApp({ logger });
-    // A low cost keeps the tests quick.
-    passwordHash = await hash(password, 4);
   });
 
   afterAll(async () => {
@@ -39,6 +35,7 @@ describe("POST /api/v1/auth/sign-in (e2e)", () => {
   beforeEach(async () => {
     logged.length = 0;
     await test.database.execute(sql`truncate app.users, app.attempts cascade`);
+    test.identity.reset();
   });
 
   function signIn(body: object, ip = "203.0.113.1") {
@@ -66,7 +63,7 @@ describe("POST /api/v1/auth/sign-in (e2e)", () => {
   }
 
   it("starts a session for a confirmed user", async () => {
-    await addUser(test.database, { passwordHash });
+    await addAccount(test);
     const response = await signIn({ email: "  ANA@Example.com ", password }).expect(200);
     expect(response.body).toEqual({ status: "signed_in" });
     const cookie = String(response.headers["set-cookie"]);
@@ -76,7 +73,7 @@ describe("POST /api/v1/auth/sign-in (e2e)", () => {
   });
 
   it("gives the same answer for an unknown email and a wrong password", async () => {
-    await addUser(test.database, { passwordHash });
+    await addAccount(test);
     const wrong = await signIn({ email, password: "wrong" }).expect(401);
     const unknown = await signIn({ email: "bia@example.com", password }).expect(401);
     expect(wrong.body).toEqual(invalidCredentials);
@@ -85,27 +82,34 @@ describe("POST /api/v1/auth/sign-in (e2e)", () => {
     expect(wrong.headers["set-cookie"]).toBeUndefined();
   });
 
-  it("takes about as long for an unknown email as for a wrong password", async () => {
-    await addUser(test.database, { passwordHash: await hash(password, 12) });
-    const start = performance.now();
-    await signIn({ email, password: "wrong" }).expect(401);
-    const middle = performance.now();
-    await signIn({ email: "bia@example.com", password: "wrong" }).expect(401);
-    const wrong = middle - start;
-    const unknown = performance.now() - middle;
-    // Without the comparison, an unknown email would take a few milliseconds.
-    expect(unknown).toBeGreaterThan(wrong / 4);
+  it("takes at least half a second to refuse, for every reason", async () => {
+    await addAccount(test);
+    await addAccount(test, { email: "bia@example.com", isConfirmed: false });
+    for (const [address, typed, status] of [
+      [email, "wrong", 401],
+      ["nobody@example.com", "wrong", 401],
+      ["bia@example.com", password, 403],
+    ] as const) {
+      const start = performance.now();
+      // eslint-disable-next-line no-await-in-loop -- measured one by one
+      await signIn({ email: address, password: typed }).expect(status);
+      expect(performance.now() - start).toBeGreaterThan(495);
+    }
   });
 
   it("does not accept a password that only matches in its first 72 bytes", async () => {
     const longest = `${"a".repeat(71)}1`;
-    await addUser(test.database, { passwordHash: await hash(longest, 4) });
+    await addAccount(test, { password: longest });
+    // Supabase would accept the longer password, so it must not be asked.
+    const check = vi.spyOn(test.identity, "checkPassword").mockResolvedValueOnce("correct");
     expect((await signIn({ email, password: `${longest}x` })).status).toBe(401);
+    expect(check).not.toHaveBeenCalled();
+    check.mockRestore();
     expect((await signIn({ email, password: longest })).status).toBe(200);
   });
 
   it("asks an unconfirmed user to confirm only when the password is correct", async () => {
-    await addUser(test.database, { passwordHash, confirmedAt: null });
+    await addAccount(test, { isConfirmed: false });
     expect((await signIn({ email, password: "wrong" }).expect(401)).body).toEqual(
       invalidCredentials,
     );
@@ -119,7 +123,7 @@ describe("POST /api/v1/auth/sign-in (e2e)", () => {
   });
 
   it("blocks an email after 5 failures, even with the correct password", async () => {
-    await addUser(test.database, { passwordHash });
+    await addAccount(test);
     for (let failure = 1; failure <= 5; failure++) {
       // eslint-disable-next-line no-await-in-loop -- the order matters
       await signIn({ email, password: "wrong" }, `203.0.113.${failure}`).expect(401);
@@ -140,7 +144,7 @@ describe("POST /api/v1/auth/sign-in (e2e)", () => {
   });
 
   it("blocks an IP address after 20 failures, and no other address", async () => {
-    await addUser(test.database, { passwordHash });
+    await addAccount(test);
     await addFailures(19, { email: "someone@example.com" });
     await signIn({ email: "bia@example.com", password }).expect(401);
     expect((await signIn({ email, password })).status).toBe(429);
@@ -148,7 +152,7 @@ describe("POST /api/v1/auth/sign-in (e2e)", () => {
   });
 
   it("does not let simultaneous guesses pass the limit", async () => {
-    await addUser(test.database, { passwordHash });
+    await addAccount(test);
     const responses = await Promise.all(
       Array.from({ length: 8 }, () => signIn({ email, password: "wrong" })),
     );
@@ -158,7 +162,7 @@ describe("POST /api/v1/auth/sign-in (e2e)", () => {
   });
 
   it("clears the failures of the email after a success, and counts no success", async () => {
-    await addUser(test.database, { passwordHash });
+    await addAccount(test);
     await addFailures(4);
     await addFailures(1, { email: "someone@example.com" });
     await signIn({ email, password }).expect(200);
@@ -183,25 +187,34 @@ describe("POST /api/v1/auth/sign-in (e2e)", () => {
   });
 
   it("keeps the current session after a failed sign-in", async () => {
-    await addUser(test.database, { passwordHash });
+    await addAccount(test);
     const cookie = await signedInCookie();
     await signIn({ email, password: "wrong" }).set("cookie", cookie).expect(401);
     expect((await checkSession(cookie)).status).toBe(200);
   });
 
+  it("reports that accounts are unavailable, without counting it or ending a session", async () => {
+    await addAccount(test);
+    const cookie = await signedInCookie();
+    test.identity.setDown(true);
+    const response = await signIn({ email, password }).expect(503);
+    expect(response.body).toEqual({ code: "auth_unavailable", message: expect.any(String) });
+    expect(await test.database.select().from(attempts)).toEqual([]);
+    expect((await checkSession(cookie)).status).toBe(200);
+  });
+
   it("is refused from another site", async () => {
-    await addUser(test.database, { passwordHash });
+    await addAccount(test);
     await signIn({ email, password }).set("origin", "http://evil.test").expect(403);
     expect(await test.database.select().from(sessions)).toEqual([]);
   });
 
   it("logs and returns nothing sensitive", async () => {
-    await addUser(test.database, { passwordHash });
+    await addAccount(test);
     const wrong = await signIn({ email, password: "wrong secret" });
     const right = await signIn({ email, password });
     const token = /session=([\w-]{43})/.exec(String(right.headers["set-cookie"]))![1]!;
 
-    const [user] = await test.database.select().from(users).where(eq(users.email, email));
     await test.database.execute(sql`alter table app.sessions rename to hidden`);
     const failed = await signIn({ email, password });
     await test.database.execute(sql`alter table app.hidden rename to sessions`);
@@ -209,7 +222,7 @@ describe("POST /api/v1/auth/sign-in (e2e)", () => {
     expect(logged.join("\n")).toContain("Database query failed");
 
     const output = [...logged, wrong.text, right.text, failed.text].join("\n");
-    for (const secret of [password, "wrong secret", token, user!.passwordHash, email]) {
+    for (const secret of [password, "wrong secret", token, email]) {
       expect(output).not.toContain(secret);
     }
     // The user did nothing wrong, so the failure does not count.

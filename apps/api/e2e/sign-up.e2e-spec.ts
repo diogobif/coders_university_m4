@@ -1,9 +1,7 @@
-import { createHash } from "node:crypto";
-import { compare } from "bcrypt";
-import { eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { attempts, emailTokens, users } from "../src/modules/shared/database/schema";
+import { attempts, users } from "../src/modules/shared/database/schema";
 import { startTestApp, type TestApp } from "./support/test-app";
 
 const ana = {
@@ -29,6 +27,7 @@ describe("POST /api/v1/auth/sign-up (e2e)", () => {
   beforeEach(async () => {
     test.emails.reset();
     await test.database.execute(sql`truncate app.users, app.attempts cascade`);
+    test.identity.reset();
   });
 
   function signUp(body: object | string, ip = "203.0.113.1") {
@@ -39,11 +38,22 @@ describe("POST /api/v1/auth/sign-up (e2e)", () => {
       .send(body);
   }
 
+  /** Signs up and returns how long the answer took, in milliseconds. */
+  async function timeToSignUp() {
+    const start = performance.now();
+    await signUp(ana).expect(202);
+    return performance.now() - start;
+  }
+
   function lastToken(): string {
     const link = /http:\/\/web\.test\/auth\/confirm-account\?token=(\S+)/.exec(
       test.emails.sent.at(-1)?.text ?? "",
     );
     return link?.[1] ?? "";
+  }
+
+  function confirm(token: string) {
+    return request(test.server).post("/api/v1/auth/confirm-account").send({ token });
   }
 
   async function onlyUser() {
@@ -52,7 +62,7 @@ describe("POST /api/v1/auth/sign-up (e2e)", () => {
     return rows[0]!;
   }
 
-  it("saves an unconfirmed account and emails a link that lasts 1 hour", async () => {
+  it("saves an unconfirmed account and emails a link that expires", async () => {
     const response = await signUp(ana).expect(202);
     expect(response.body).toEqual(accepted);
     expect(response.headers["set-cookie"]).toBeUndefined();
@@ -62,9 +72,12 @@ describe("POST /api/v1/auth/sign-up (e2e)", () => {
       firstName: "Ana",
       lastName: "Silva",
       email: "ana@example.com",
-      confirmedAt: null,
     });
-    await expect(compare(ana.password, user.passwordHash)).resolves.toBe(true);
+    expect(test.identity.find(ana.email)).toMatchObject({
+      id: user.id,
+      password: ana.password,
+      isConfirmed: false,
+    });
 
     expect(test.emails.sent).toHaveLength(1);
     expect(test.emails.sent[0]).toMatchObject({
@@ -72,11 +85,8 @@ describe("POST /api/v1/auth/sign-up (e2e)", () => {
       to: "ana@example.com",
       subject: "Confirm your account",
     });
-    const [token] = await test.database.select().from(emailTokens);
-    expect(token?.tokenHash).toBe(createHash("sha256").update(lastToken()).digest("hex"));
-    const minutes = (token!.expiresAt.getTime() - Date.now()) / 60_000;
-    expect(minutes).toBeGreaterThan(59);
-    expect(minutes).toBeLessThanOrEqual(60);
+    test.identity.expireTokens();
+    expect((await confirm(lastToken())).status).toBe(400);
   });
 
   it("treats emails that differ in case or spaces as the same account", async () => {
@@ -99,26 +109,23 @@ describe("POST /api/v1/auth/sign-up (e2e)", () => {
 
     const user = await onlyUser();
     expect(user.firstName).toBe("Anna");
-    await expect(compare(password, user.passwordHash)).resolves.toBe(true);
-    await expect(compare(ana.password, user.passwordHash)).resolves.toBe(false);
+    expect(test.identity.find(ana.email)).toMatchObject({ id: user.id, password });
 
-    const tokens = await test.database.select().from(emailTokens);
-    expect(tokens).toHaveLength(1);
-    expect(lastToken()).not.toBe(oldToken);
-    expect(tokens[0]?.tokenHash).toBe(createHash("sha256").update(lastToken()).digest("hex"));
+    expect((await confirm(oldToken)).status).toBe(400);
+    expect((await confirm(lastToken())).status).toBe(200);
   });
 
   it("leaves a confirmed account alone and tells its owner", async () => {
     await signUp(ana).expect(202);
-    await test.database.update(users).set({ confirmedAt: new Date() });
-    await test.database.delete(emailTokens);
+    await confirm(lastToken()).expect(200);
     const before = await onlyUser();
+    const account = { ...test.identity.find(ana.email) };
     test.emails.reset();
 
     const response = await signUp({ ...ana, firstName: "Mallory" }).expect(202);
     expect(response.body).toEqual(accepted);
     expect(await onlyUser()).toEqual(before);
-    expect(await test.database.select().from(emailTokens)).toEqual([]);
+    expect(test.identity.find(ana.email)).toEqual(account);
     expect(test.emails.sent).toHaveLength(1);
     expect(test.emails.sent[0]).toMatchObject({
       to: "ana@example.com",
@@ -131,8 +138,8 @@ describe("POST /api/v1/auth/sign-up (e2e)", () => {
   it("creates one account when two sign-ups arrive together", async () => {
     const responses = await Promise.all([signUp(ana), signUp(ana)]);
     expect(responses.map((response) => response.status)).toEqual([202, 202]);
-    await onlyUser();
-    expect(await test.database.select().from(emailTokens)).toHaveLength(1);
+    expect((await onlyUser()).id).toBe(test.identity.find(ana.email)?.id);
+    expect((await confirm(lastToken())).status).toBe(200);
   });
 
   it.each([
@@ -190,7 +197,7 @@ describe("POST /api/v1/auth/sign-up (e2e)", () => {
 
   it("counts attempts the same way for a confirmed account", async () => {
     await signUp(ana).expect(202);
-    await test.database.update(users).set({ confirmedAt: new Date() });
+    await confirm(lastToken()).expect(200);
     await signUp(ana).expect(202);
     await signUp(ana).expect(202);
     const response = await signUp(ana).expect(429);
@@ -227,7 +234,7 @@ describe("POST /api/v1/auth/sign-up (e2e)", () => {
     test.emails.failNext();
     const response = await signUp(ana).expect(503);
     expect(response.body).toEqual({ code: "email_not_sent", message: expect.any(String) });
-    expect((await onlyUser()).confirmedAt).toBeNull();
+    expect(test.identity.find(ana.email)?.isConfirmed).toBe(false);
     expect(await test.database.select().from(attempts)).toEqual([]);
     await signUp(ana).expect(202);
     expect(test.emails.sent).toHaveLength(1);
@@ -235,12 +242,36 @@ describe("POST /api/v1/auth/sign-up (e2e)", () => {
 
   it("gives the same error when the owner's email cannot be sent", async () => {
     await signUp(ana).expect(202);
-    await test.database
-      .update(users)
-      .set({ confirmedAt: new Date() })
-      .where(eq(users.email, ana.email));
+    await confirm(lastToken()).expect(200);
     test.emails.failNext();
     const response = await signUp(ana).expect(503);
     expect(response.body.code).toBe("email_not_sent");
+  });
+
+  it("can be repeated when the profile could not be saved", async () => {
+    await test.database.execute(sql`alter table app.users rename to hidden`);
+    const failed = await signUp(ana);
+    await test.database.execute(sql`alter table app.hidden rename to users`);
+    expect(failed.status).toBe(500);
+    expect(test.identity.find(ana.email)).toBeDefined();
+    expect(await test.database.select().from(users)).toEqual([]);
+
+    await signUp(ana).expect(202);
+    expect((await onlyUser()).id).toBe(test.identity.find(ana.email)?.id);
+    await confirm(lastToken()).expect(200);
+  });
+
+  it("reports that accounts are unavailable, and does not count the attempt", async () => {
+    test.identity.setDown(true);
+    const response = await signUp(ana).expect(503);
+    expect(response.body).toEqual({ code: "auth_unavailable", message: expect.any(String) });
+    expect(await test.database.select().from(attempts)).toEqual([]);
+    expect(test.emails.sent).toEqual([]);
+  });
+
+  it("takes at least half a second, with or without an account", async () => {
+    expect(await timeToSignUp()).toBeGreaterThan(495);
+    await confirm(lastToken()).expect(200);
+    expect(await timeToSignUp()).toBeGreaterThan(495);
   });
 });

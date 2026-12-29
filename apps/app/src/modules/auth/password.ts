@@ -1,5 +1,5 @@
 const MIN_CHARACTERS = 8;
-/** bcrypt ignores everything after 72 bytes. */
+/** Supabase ignores everything after 72 bytes. */
 const MAX_BYTES = 72;
 
 export type PasswordProblem = "too_short" | "too_long" | "no_letter" | "no_number";

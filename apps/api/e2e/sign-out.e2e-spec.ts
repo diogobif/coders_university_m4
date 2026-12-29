@@ -1,10 +1,9 @@
-import { hash } from "bcrypt";
 import { eq, sql } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { sessions } from "../src/modules/shared/database/schema";
 import { startTestApp, type TestApp } from "./support/test-app";
-import { addUser } from "./support/users";
+import { addAccount } from "./support/users";
 
 const password = "correct horse 1";
 const cleared = "session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax";
@@ -33,9 +32,9 @@ describe("ending sessions (e2e)", () => {
 
   beforeEach(async () => {
     await test.database.execute(sql`truncate app.users, app.attempts cascade`);
-    const passwordHash = await hash(password, 4);
-    anaId = (await addUser(test.database, { passwordHash })).id;
-    await addUser(test.database, { passwordHash, email: "bia@example.com" });
+    test.identity.reset();
+    anaId = (await addAccount(test)).id;
+    await addAccount(test, { email: "bia@example.com" });
   });
 
   /** A browser with its own cookies, signed in as this user. */

@@ -8,16 +8,16 @@ export class DrizzleSessions implements Sessions {
   /** Pass a transaction to start a session together with other changes. */
   constructor(private readonly database: Database) {}
 
-  start(userId: string, session: StoredSession, checkedPasswordHash?: string): Promise<boolean> {
+  start(userId: string, session: StoredSession, passwordVersion?: number): Promise<boolean> {
     const { tokenHash, createdAt, expiresAt } = session;
     return this.database.transaction(async (transaction) => {
       // Sessions of the same user start one after the other, so the last one stays active.
       const [user] = await transaction
-        .select({ passwordHash: users.passwordHash })
+        .select({ passwordVersion: users.passwordVersion })
         .from(users)
         .where(eq(users.id, userId))
         .for("update");
-      if (checkedPasswordHash !== undefined && user?.passwordHash !== checkedPasswordHash) {
+      if (passwordVersion !== undefined && user?.passwordVersion !== passwordVersion) {
         return false;
       }
       await transaction

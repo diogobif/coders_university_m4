@@ -30,7 +30,7 @@ test("a visitor signs up and gets a confirmation link", async ({ page, request }
   const emails = (await response.json()) as { to: string; subject: string; text: string }[];
   const email = emails.find(({ to }) => to === "visitor@example.com");
   expect(email?.subject).toBe("Confirm your account");
-  expect(email?.text).toMatch(/\/auth\/confirm-account\?token=[\w-]{43}/);
+  expect(email?.text).toMatch(/\/auth\/confirm-account\?token=[0-9a-f]{56}/);
 });
 
 test("the form works with only the keyboard and moves to the first error", async ({ page }) => {

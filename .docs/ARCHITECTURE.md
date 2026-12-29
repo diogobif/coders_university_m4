@@ -42,10 +42,9 @@ This repository is a TypeScript monorepo managed with Turborepo and Bun workspac
 ### Backend
 
 - **API framework:** Nest.js (`apps/api`, compiled with `tsc` to CommonJS `dist/` and run with `node dist/main.js`)
-- **Authentication:** our own, in `apps/api` (`.adrs/0006-own-authentication.md`)
+- **Authentication:** Supabase Auth keeps accounts, passwords, and the tokens of email links. Only `apps/api` calls it, through `IdentityProvider`, with an in-memory version in tests (`.adrs/0013-supabase-auth.md`)
 - **Sessions:** a random token in an `HttpOnly` cookie, checked in the database on every private request, with one active session per user (`.adrs/0010-cookie-sessions.md`)
 - **Database access:** Drizzle over a direct `pg` connection (`.adrs/0007-drizzle-and-pglite.md`)
-- **Password hashing:** bcrypt
 - **Validation:** Zod
 - **Email:** `EmailService`, with the Mailtrap Sandbox in development and Resend in production (`.adrs/0008-email-service.md`)
 - **Background work:** `BackgroundTasks` runs work after the response, in the same process, such as sending password reset emails (`.adrs/0011-emails-after-the-response.md`)
@@ -56,6 +55,7 @@ This repository is a TypeScript monorepo managed with Turborepo and Bun workspac
 ### Infrastructure
 
 - **Hosting (target):** Vercel (web/api)
+- **Accounts:** Supabase Auth, closed to direct sign-ups. `app.users` has only the profile
 - **Database:** PostgreSQL (Supabase local via `infra:up`, remote target TBD)
 - **File storage:** Supabase Storage, in the private bucket `user-files`. The browser sends and downloads files with temporary addresses from the API (`.adrs/0012-file-storage.md`)
 - **Observability:** Grafana LGTM stack (logs, traces, metrics) — local `docker-compose.yml` (`grafana/otel-lgtm:0.44.0`), managed with `infra:up` / `infra:down`

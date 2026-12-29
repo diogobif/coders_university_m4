@@ -2,6 +2,7 @@ import { type ArgumentsHost, Catch, type ExceptionFilter, Logger } from "@nestjs
 import { DrizzleQueryError } from "drizzle-orm";
 import { EmailNotSentError } from "../email/email-provider";
 import { StorageUnavailableError } from "../storage/storage.service";
+import { AuthUnavailableError } from "./auth-unavailable.error";
 import { ApiError, type ApiErrorBody } from "./api-error";
 
 interface JsonResponse {
@@ -52,6 +53,15 @@ export class ApiExceptionFilter implements ExceptionFilter {
       response.status(503).json({
         code: "storage_unavailable",
         message: "We couldn’t reach the file storage. Try again in a few minutes.",
+      });
+      return;
+    }
+
+    if (error instanceof AuthUnavailableError) {
+      this.logger.error(`Authentication unavailable: ${error.message}`);
+      response.status(503).json({
+        code: "auth_unavailable",
+        message: "We couldn’t reach the account service. Try again in a few minutes.",
       });
       return;
     }

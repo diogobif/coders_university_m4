@@ -43,6 +43,13 @@
       "when": 1798484765907,
       "tag": "20261228190605_create_files",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798487734180,
+      "tag": "20261228195534_supabase_auth",
+      "breakpoints": true
     }
   ]
 }

@@ -1,24 +1,26 @@
-import { hashToken } from "../domain/secret-token";
-import type { Accounts, PasswordHasher } from "./ports";
+import type { Accounts, IdentityProvider } from "./ports";
 
 export class ResetPassword {
   constructor(
-    private readonly accounts: Pick<Accounts, "canResetPassword" | "resetPassword">,
-    private readonly hasher: Pick<PasswordHasher, "hash">,
+    private readonly accounts: Pick<Accounts, "resetPassword">,
+    private readonly identity: IdentityProvider,
   ) {}
 
   /** Whether the link would be accepted. Does not use it up. */
   isValid(emailToken: string): Promise<boolean> {
-    return this.accounts.canResetPassword(hashToken(emailToken), new Date());
+    return this.identity.isResetTokenUsable(emailToken, new Date());
   }
 
   /** Returns false when the link was used, expired, or changed. The password then stays the same. */
   async execute(emailToken: string, password: string): Promise<boolean> {
-    // Hashing is slow on purpose, so it is done only for a valid link, and outside the transaction.
-    if (!(await this.isValid(emailToken))) {
+    const userId = await this.identity.useResetToken(emailToken);
+    if (userId === undefined) {
       return false;
     }
-    const passwordHash = await this.hasher.hash(password);
-    return this.accounts.resetPassword(hashToken(emailToken), passwordHash, new Date());
+    // If this fails, nothing has changed, but the user needs a new link.
+    await this.accounts.resetPassword(userId, new Date(), () =>
+      this.identity.setPassword(userId, password),
+    );
+    return true;
   }
 }

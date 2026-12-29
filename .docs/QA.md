@@ -38,7 +38,8 @@ Root scripts (see `package.json`), executed across workspaces via Turborepo unle
 
 ## Notes
 
-- `bun run test:e2e` is self-contained: the API test boots the Nest application in-process via Supertest (no port required). Playwright starts the real API on port 4174 and Vite on port 5174, and stops them when the run completes. Both suites use an in-memory Postgres (PGlite) with the real migrations a fake email provider, and an in-memory file storage, so Docker, Supabase, and Mailtrap are not needed.
+- `bun run test:e2e` is self-contained: the API test boots the Nest application in-process via Supertest (no port required). Playwright starts the real API on port 4174 and Vite on port 5174, and stops them when the run completes. Both suites use an in-memory Postgres (PGlite) with the real migrations, a fake email provider, an in-memory file storage, and in-memory accounts, so Docker, Supabase, and Mailtrap are not needed.
+- The fake accounts copy the behavior of Supabase Auth. After changing `SupabaseIdentityProvider`, or upgrading Supabase, also try sign-up, confirmation, sign-in, and password reset against local Supabase.
 - PGlite handles one connection at a time. Check rules about simultaneous requests against local Supabase.
 - Prefer workspace-scoped runs when iterating (e.g., `bun run --filter api test`), but ensure final validation covers the impacted scope.
 - For UI changes, also perform manual accessibility and responsive checks (keyboard navigation, focus states, mobile/tablet/desktop layout).
