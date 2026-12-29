@@ -31,7 +31,7 @@ describe("email providers", () => {
     const request = fakeFetch(async () => Response.json({ success: true }));
     await createEmailProvider(mailtrap, request).send(message);
     expect(sentRequest(request)).toEqual({
-      url: "https://sandbox.api.mailtrap.io/api/send/42",
+      url: "https://sandbox.api.eu.mailtrap.io/api/send/42",
       authorization: "Bearer mailtrap-token",
       body: {
         ...message,

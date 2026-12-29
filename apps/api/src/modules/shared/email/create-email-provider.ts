@@ -16,7 +16,7 @@ export function createEmailProvider(
     case "mailtrap":
       return new HttpEmailProvider({
         name: "Mailtrap",
-        url: `https://sandbox.api.mailtrap.io/api/send/${settings.inboxId}`,
+        url: `https://sandbox.api.eu.mailtrap.io/api/send/${settings.inboxId}`,
         token: settings.apiToken,
         toBody: ({ from, to, ...content }) => ({
           ...content,
