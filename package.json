@@ -19,7 +19,7 @@
     "db:generate": "bun run --filter api db:generate",
     "db:migrate": "supabase migration up",
     "prepare": "lefthook install",
-    "env:setup": "test -f .env || cp .env.example .env",
+    "env:setup": "cp .env.example .env",
     "local:setup": "bun install && bun run env:setup && bun run infra:up && bun run db:migrate"
   },
   "devDependencies": {
