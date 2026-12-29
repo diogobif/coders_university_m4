@@ -60,7 +60,7 @@ export class SharedModule implements OnApplicationShutdown {
           inject: [EMAIL_PROVIDER],
           useFactory: (provider: EmailProvider) => new EmailService(provider, config.emailFrom),
         },
-        { provide: StorageService, useFactory: () => createStorage(config.storage) },
+        { provide: StorageService, useFactory: () => createStorage(config.supabase) },
       ],
       exports: [APP_CONFIG, BackgroundTasks, DATABASE, EmailService, StorageService],
     };

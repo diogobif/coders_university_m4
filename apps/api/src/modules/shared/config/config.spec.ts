@@ -19,7 +19,7 @@ describe("loadConfig", () => {
       port: 4000,
       webUrl: "http://localhost:5173",
       trustProxyHops: 0,
-      storage: { provider: "supabase", url: "http://127.0.0.1:54321", secretKey: "key" },
+      supabase: { provider: "supabase", url: "http://127.0.0.1:54321", secretKey: "key" },
     });
   });
 
@@ -35,9 +35,9 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ ...development, [name]: undefined })).toThrow(name);
   });
 
-  it("needs the storage settings in production too", () => {
+  it("needs the Supabase settings in production too", () => {
     const production = { ...development, APP_ENV: "production", RESEND_API_KEY: "key" };
-    expect(loadConfig(production).storage.provider).toBe("supabase");
+    expect(loadConfig(production).supabase.provider).toBe("supabase");
     expect(() => loadConfig({ ...production, SUPABASE_SECRET_KEY: "" })).toThrow(
       "SUPABASE_SECRET_KEY",
     );

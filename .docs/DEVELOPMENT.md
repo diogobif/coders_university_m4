@@ -50,6 +50,8 @@ Messages can be shown to users. Never log or return passwords, tokens, keys, or 
 2. Run `bun run db:generate -- --name <description>` and review the SQL in `supabase/migrations/`.
 3. Run `bun run db:migrate` to apply it to local Supabase. Commit the SQL and the `meta/` files.
 
+The `auth` schema belongs to Supabase. Never change it in a migration or write to its tables.
+
 ## Engineering Practices
 
 - **TDD mindset:** add or update unit/integration/E2E tests to cover changed behavior.

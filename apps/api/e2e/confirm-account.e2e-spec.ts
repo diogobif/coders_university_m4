@@ -2,12 +2,10 @@ import type { LoggerService } from "@nestjs/common";
 import { sql } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createEmailToken } from "../src/modules/auth/domain/email-token";
 import { hashToken } from "../src/modules/auth/domain/secret-token";
-import type { Database } from "../src/modules/shared/database/database";
-import { emailTokens, sessions, users } from "../src/modules/shared/database/schema";
+import { sessions, users } from "../src/modules/shared/database/schema";
 import { startTestApp, type TestApp } from "./support/test-app";
-import { addUser } from "./support/users";
+import { addAccount } from "./support/users";
 
 const DAY = 24 * 60 * 60 * 1000;
 const invalidLink = {
@@ -20,13 +18,9 @@ const record = (...values: unknown[]) => void logged.push(values.map(String).joi
 const logger: LoggerService = { log: record, error: record, warn: record };
 
 /** Adds an unconfirmed user and returns the token of the link in their email. */
-async function addPendingUser(database: Database, createdAt?: Date): Promise<string> {
-  const user = await addUser(database, { confirmedAt: null });
-  const { token, ...stored } = createEmailToken(createdAt);
-  await database
-    .insert(emailTokens)
-    .values({ ...stored, userId: user.id, purpose: "confirm_account" });
-  return token;
+async function addPendingUser(test: TestApp): Promise<string> {
+  const { email } = await addAccount(test, { isConfirmed: false });
+  return (await test.identity.createConfirmationToken(email))!.token;
 }
 
 function confirm(test: TestApp, body: object) {
@@ -47,10 +41,11 @@ describe("POST /api/v1/auth/confirm-account (e2e)", () => {
   beforeEach(async () => {
     logged.length = 0;
     await test.database.execute(sql`truncate app.users, app.attempts cascade`);
+    test.identity.reset();
   });
 
   async function expectNothingChanged() {
-    expect((await test.database.select().from(users))[0]?.confirmedAt).toBeNull();
+    expect(test.identity.find("ana@example.com")?.isConfirmed).toBe(false);
     expect(await test.database.select().from(sessions)).toEqual([]);
   }
 
@@ -70,8 +65,7 @@ describe("POST /api/v1/auth/confirm-account (e2e)", () => {
 
     const response = await confirm(test, { token }).expect(200);
     expect(response.body).toEqual({ status: "confirmed" });
-    expect((await test.database.select().from(users))[0]?.confirmedAt).toBeInstanceOf(Date);
-    expect(await test.database.select().from(emailTokens)).toEqual([]);
+    expect(test.identity.find("ana@example.com")?.isConfirmed).toBe(true);
 
     const [session] = await test.database.select().from(sessions);
     const cookie = String(response.headers["set-cookie"]);
@@ -91,7 +85,7 @@ describe("POST /api/v1/auth/confirm-account (e2e)", () => {
   });
 
   it("works only once", async () => {
-    const token = await addPendingUser(test.database);
+    const token = await addPendingUser(test);
     await confirm(test, { token }).expect(200);
     const response = await confirm(test, { token }).expect(400);
     expect(response.body).toEqual(invalidLink);
@@ -100,14 +94,15 @@ describe("POST /api/v1/auth/confirm-account (e2e)", () => {
   });
 
   it("works once when the button is pressed twice at the same time", async () => {
-    const token = await addPendingUser(test.database);
+    const token = await addPendingUser(test);
     const responses = await Promise.all([confirm(test, { token }), confirm(test, { token })]);
     expect(responses.map(({ status }) => status).toSorted()).toEqual([200, 400]);
     expect(await test.database.select().from(sessions)).toHaveLength(1);
   });
 
   it("rejects an expired link", async () => {
-    const token = await addPendingUser(test.database, new Date(Date.now() - 61 * 60_000));
+    const token = await addPendingUser(test);
+    test.identity.expireTokens();
     expect((await confirm(test, { token }).expect(400)).body).toEqual(invalidLink);
     await expectNothingChanged();
   });
@@ -118,15 +113,30 @@ describe("POST /api/v1/auth/confirm-account (e2e)", () => {
     ["missing", {}],
     ["wrongly typed", { token: { $ne: "" } }],
   ])("rejects a %s token", async (_name, body) => {
-    await addPendingUser(test.database);
+    await addPendingUser(test);
     const response = await confirm(test, body).expect(400);
     expect(response.body).toEqual(invalidLink);
     expect(response.headers["set-cookie"]).toBeUndefined();
     await expectNothingChanged();
   });
 
+  it("reports that accounts are unavailable, and keeps the link usable", async () => {
+    const token = await addPendingUser(test);
+    test.identity.setDown(true);
+    expect((await confirm(test, { token }).expect(503)).body.code).toBe("auth_unavailable");
+    test.identity.setDown(false);
+    expect((await confirm(test, { token })).status).toBe(200);
+  });
+
+  it("deletes the profile and sessions with the account", async () => {
+    await confirm(test, { token: await addPendingUser(test) }).expect(200);
+    await test.database.execute(sql`delete from auth.users`);
+    expect(await test.database.select().from(users)).toEqual([]);
+    expect(await test.database.select().from(sessions)).toEqual([]);
+  });
+
   it("is refused from another site and keeps the link usable", async () => {
-    const token = await addPendingUser(test.database);
+    const token = await addPendingUser(test);
     await confirm(test, { token }).set("origin", "http://evil.test").expect(403);
     await expectNothingChanged();
     const response = await confirm(test, { token }).set("origin", "http://web.test");
@@ -154,7 +164,7 @@ describe("the session cookie in production (e2e)", () => {
   });
 
   it("is secure and belongs to exactly one host", async () => {
-    const token = await addPendingUser(test.database);
+    const token = await addPendingUser(test);
     const response = await confirm(test, { token }).expect(200);
     const cookie = String(response.headers["set-cookie"]);
     expect(cookie).toMatch(

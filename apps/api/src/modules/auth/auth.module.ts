@@ -12,8 +12,8 @@ import {
   type Accounts,
   ATTEMPTS,
   type Attempts,
-  PASSWORD_HASHER,
-  type PasswordHasher,
+  IDENTITY_PROVIDER,
+  type IdentityProvider,
   SESSIONS,
   type Sessions,
 } from "./application/ports";
@@ -21,7 +21,7 @@ import { ResetPassword } from "./application/reset-password";
 import { SignIn } from "./application/sign-in";
 import { SignOut } from "./application/sign-out";
 import { SignUp } from "./application/sign-up";
-import { BcryptPasswordHasher } from "./infrastructure/bcrypt-password-hasher";
+import { createIdentityProvider } from "./infrastructure/create-identity-provider";
 import { DrizzleAccounts } from "./infrastructure/drizzle-accounts";
 import { DrizzleAttempts } from "./infrastructure/drizzle-attempts";
 import { DrizzleSessions } from "./infrastructure/drizzle-sessions";
@@ -46,7 +46,12 @@ import { SignUpController } from "./interface/sign-up.controller";
     SessionController,
   ],
   providers: [
-    { provide: PASSWORD_HASHER, useClass: BcryptPasswordHasher },
+    {
+      provide: IDENTITY_PROVIDER,
+      inject: [APP_CONFIG, DATABASE, BackgroundTasks],
+      useFactory: (config: AppConfig, database: Database, background: BackgroundTasks) =>
+        createIdentityProvider(config.supabase, database, background),
+    },
     {
       provide: ACCOUNTS,
       inject: [DATABASE],
@@ -64,24 +69,24 @@ import { SignUpController } from "./interface/sign-up.controller";
     },
     {
       provide: SignUp,
-      inject: [ACCOUNTS, ATTEMPTS, PASSWORD_HASHER, EmailService, APP_CONFIG],
+      inject: [ACCOUNTS, ATTEMPTS, IDENTITY_PROVIDER, EmailService, APP_CONFIG],
       useFactory: (
         accounts: Accounts,
         attempts: Attempts,
-        hasher: PasswordHasher,
+        identity: IdentityProvider,
         emails: EmailService,
         config: AppConfig,
-      ) => new SignUp(accounts, attempts, hasher, emails, config.webUrl),
+      ) => new SignUp(accounts, attempts, identity, emails, config.webUrl),
     },
     {
       provide: SignIn,
-      inject: [ACCOUNTS, ATTEMPTS, PASSWORD_HASHER, SESSIONS],
+      inject: [ACCOUNTS, ATTEMPTS, IDENTITY_PROVIDER, SESSIONS],
       useFactory: (
         accounts: Accounts,
         attempts: Attempts,
-        hasher: PasswordHasher,
+        identity: IdentityProvider,
         sessions: Sessions,
-      ) => new SignIn(accounts, attempts, hasher, sessions),
+      ) => new SignIn(accounts, attempts, identity, sessions),
     },
     {
       provide: SignOut,
@@ -90,25 +95,27 @@ import { SignUpController } from "./interface/sign-up.controller";
     },
     {
       provide: ForgotPassword,
-      inject: [ACCOUNTS, ATTEMPTS, EmailService, BackgroundTasks, APP_CONFIG],
+      inject: [ACCOUNTS, ATTEMPTS, IDENTITY_PROVIDER, EmailService, BackgroundTasks, APP_CONFIG],
       useFactory: (
         accounts: Accounts,
         attempts: Attempts,
+        identity: IdentityProvider,
         emails: EmailService,
         background: BackgroundTasks,
         config: AppConfig,
-      ) => new ForgotPassword(accounts, attempts, emails, background, config.webUrl),
+      ) => new ForgotPassword(accounts, attempts, identity, emails, background, config.webUrl),
     },
     {
       provide: ResetPassword,
-      inject: [ACCOUNTS, PASSWORD_HASHER],
-      useFactory: (accounts: Accounts, hasher: PasswordHasher) =>
-        new ResetPassword(accounts, hasher),
+      inject: [ACCOUNTS, IDENTITY_PROVIDER],
+      useFactory: (accounts: Accounts, identity: IdentityProvider) =>
+        new ResetPassword(accounts, identity),
     },
     {
       provide: ConfirmAccount,
-      inject: [ACCOUNTS],
-      useFactory: (accounts: Accounts) => new ConfirmAccount(accounts),
+      inject: [IDENTITY_PROVIDER, SESSIONS],
+      useFactory: (identity: IdentityProvider, sessions: Sessions) =>
+        new ConfirmAccount(identity, sessions),
     },
     {
       provide: CheckSession,

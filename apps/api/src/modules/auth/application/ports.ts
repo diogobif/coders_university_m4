@@ -1,65 +1,79 @@
 import type { AttemptKind } from "../domain/attempt-limits";
-import type { NewEmailToken } from "../domain/email-token";
 import type { NewSession, SessionTimes } from "../domain/session";
 
 export const ACCOUNTS = Symbol("ACCOUNTS");
 export const SESSIONS = Symbol("SESSIONS");
 export const ATTEMPTS = Symbol("ATTEMPTS");
-export const PASSWORD_HASHER = Symbol("PASSWORD_HASHER");
+export const IDENTITY_PROVIDER = Symbol("IDENTITY_PROVIDER");
 
-export interface UnconfirmedAccount {
+/** What the API keeps about an account. The identity provider has the rest. */
+export interface Profile {
+  /** Chosen by the identity provider. */
+  id: string;
   firstName: string;
   lastName: string;
   email: string;
-  passwordHash: string;
 }
 
-export interface AccountCredentials {
+export interface Account {
   id: string;
-  passwordHash: string;
-  isConfirmed: boolean;
-}
-
-export type SaveResult = { outcome: "saved" } | { outcome: "already_confirmed"; firstName: string };
-
-/** The link an account needs: only a confirmed account can reset its password. */
-export interface AccountLink {
-  purpose: "confirm_account" | "reset_password";
   firstName: string;
+  /** Increases every time the password is reset. */
+  passwordVersion: number;
 }
-
-/** The token itself is never stored. */
-export type StoredEmailToken = Pick<NewEmailToken, "tokenHash" | "expiresAt">;
 
 export interface Accounts {
-  /**
-   * Creates the account, or replaces it and its confirmation token when it was never confirmed.
-   * A confirmed account is not changed.
-   */
-  saveUnconfirmed(account: UnconfirmedAccount, token: StoredEmailToken): Promise<SaveResult>;
+  find(email: string): Promise<Account | undefined>;
+
+  /** Adds the profile of an account, or replaces its names. */
+  saveProfile(profile: Profile): Promise<void>;
 
   /**
-   * Stores the token for the link that the account needs, in place of the earlier one. Changes
-   * nothing else. Returns undefined when the email has no account.
+   * Runs the work while no other sign-up with this email runs. Use only the accounts that it is
+   * given. Save the profile last: saving locks the account for the identity provider.
    */
-  replaceEmailToken(email: string, token: StoredEmailToken): Promise<AccountLink | undefined>;
+  signUpAlone<Result>(
+    email: string,
+    work: (accounts: Pick<Accounts, "find" | "saveProfile">) => Promise<Result>,
+  ): Promise<Result>;
 
   /**
-   * Uses up a confirmation token, confirms its account, and starts the session, all or nothing.
-   * Returns false when the token does not exist or has expired.
+   * Ends the user's sessions and changes the password. If the change fails, the sessions stay. No
+   * session starts in the meantime, and none starts later for a password that was checked before.
    */
-  confirm(tokenHash: string, session: StoredSession): Promise<boolean>;
+  resetPassword(userId: string, now: Date, changePassword: () => Promise<void>): Promise<void>;
+}
 
-  /** Whether a reset token exists and has not expired. */
-  canResetPassword(tokenHash: string, now: Date): Promise<boolean>;
+/** The token goes in the email link. */
+export interface ConfirmationToken {
+  userId: string;
+  token: string;
+}
 
-  /**
-   * Uses up a reset token, changes the password, and ends the user's sessions, all or nothing.
-   * Returns false when the token does not exist or has expired.
-   */
-  resetPassword(tokenHash: string, passwordHash: string, now: Date): Promise<boolean>;
+export type PasswordCheck = "correct" | "wrong" | "not_confirmed";
 
-  findCredentials(email: string): Promise<AccountCredentials | undefined>;
+/**
+ * Keeps accounts, passwords, and the tokens of email links. A token works once, for 1 hour, and
+ * only for its purpose. A newer token, or a new password, stops the earlier ones.
+ *
+ * Every method throws `AuthUnavailableError` when the provider does not do what was asked.
+ */
+export interface IdentityProvider {
+  /** Creates an unconfirmed account and returns its id, or undefined when the email has one. */
+  createAccount(email: string, password: string): Promise<string | undefined>;
+  /** Returns undefined when the account is already confirmed. Call it only for an account. */
+  createConfirmationToken(email: string): Promise<ConfirmationToken | undefined>;
+  /** Returns undefined when the email has no account. */
+  createResetToken(email: string): Promise<string | undefined>;
+  /** Uses up the token, confirms its account, and returns its id. */
+  useConfirmationToken(token: string): Promise<string | undefined>;
+  /** Whether the token would be accepted. Does not use it up. */
+  isResetTokenUsable(token: string, now: Date): Promise<boolean>;
+  /** Uses up the token and returns the id of its account. */
+  useResetToken(token: string): Promise<string | undefined>;
+  setPassword(userId: string, password: string): Promise<void>;
+  /** Says "not_confirmed" only when the password is correct. */
+  checkPassword(email: string, password: string): Promise<PasswordCheck>;
 }
 
 /** The token itself is never stored. */
@@ -73,9 +87,10 @@ export interface ActiveSession {
 export interface Sessions {
   /**
    * Starts a session and ends the user's earlier one as replaced. After checking a password, pass
-   * its hash: if the password changed in the meantime, nothing happens and the result is false.
+   * the version read before the check: if the password was reset in the meantime, nothing happens
+   * and the result is false.
    */
-  start(userId: string, session: StoredSession, checkedPasswordHash?: string): Promise<boolean>;
+  start(userId: string, session: StoredSession, passwordVersion?: number): Promise<boolean>;
   /** Finds a session that has not ended or expired. */
   findActive(tokenHash: string, now: Date): Promise<(ActiveSession & SessionTimes) | undefined>;
   /** Whether the session ended because the user started another one. */
@@ -93,10 +108,4 @@ export interface Attempts {
   forget(id: string): Promise<void>;
   /** Forgets every attempt of this kind for an email. */
   clear(kind: AttemptKind, email: string): Promise<void>;
-}
-
-export interface PasswordHasher {
-  hash(password: string): Promise<string>;
-  /** Takes as long without a hash as with one, and is then always false. */
-  matches(password: string, passwordHash: string | undefined): Promise<boolean>;
 }

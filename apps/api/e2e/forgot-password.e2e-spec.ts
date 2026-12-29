@@ -2,13 +2,11 @@ import type { LoggerService } from "@nestjs/common";
 import { sql } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createEmailToken } from "../src/modules/auth/domain/email-token";
-import { hashToken } from "../src/modules/auth/domain/secret-token";
 import { createSession } from "../src/modules/auth/domain/session";
 import { DrizzleSessions } from "../src/modules/auth/infrastructure/drizzle-sessions";
-import { attempts, emailTokens, sessions, users } from "../src/modules/shared/database/schema";
+import { attempts, sessions, users } from "../src/modules/shared/database/schema";
 import { startTestApp, type TestApp } from "./support/test-app";
-import { addUser } from "./support/users";
+import { addAccount } from "./support/users";
 
 const email = "ana@example.com";
 const accepted = { status: "check_your_email" };
@@ -33,6 +31,7 @@ describe("POST /api/v1/auth/forgot-password (e2e)", () => {
     logged.length = 0;
     test.emails.reset();
     await test.database.execute(sql`truncate app.users, app.attempts cascade`);
+    test.identity.reset();
   });
 
   function ask(body: object, ip = "203.0.113.1") {
@@ -49,41 +48,42 @@ describe("POST /api/v1/auth/forgot-password (e2e)", () => {
     return response;
   }
 
-  function lastToken(page: string): string {
-    const text = test.emails.sent.at(-1)?.text ?? "";
-    return new RegExp(`http://web\\.test/auth/${page}\\?token=([\\w-]{43})`).exec(text)?.[1] ?? "";
+  function validate(token: string) {
+    return request(test.server).post("/api/v1/auth/reset-password/validate").send({ token });
   }
 
-  it("emails a confirmed user a link that lasts 1 hour", async () => {
-    await addUser(test.database);
+  function lastToken(page: string): string {
+    const text = test.emails.sent.at(-1)?.text ?? "";
+    return (
+      new RegExp(`http://web\\.test/auth/${page}\\?token=([0-9a-f]{56})`).exec(text)?.[1] ?? ""
+    );
+  }
+
+  it("emails a confirmed user a link that expires", async () => {
+    await addAccount(test);
     const response = await askAndFinish({ email: "  ANA@Example.com " });
     expect(response.status).toBe(202);
     expect(response.body).toEqual(accepted);
 
     expect(test.emails.sent).toHaveLength(1);
     expect(test.emails.sent[0]).toMatchObject({ to: email, subject: "Reset your password" });
-    const tokens = await test.database.select().from(emailTokens);
-    expect(tokens).toMatchObject([
-      { purpose: "reset_password", tokenHash: hashToken(lastToken("reset-password")) },
-    ]);
-    const minutes = (tokens[0]!.expiresAt.getTime() - Date.now()) / 60_000;
-    expect(minutes).toBeGreaterThan(59);
-    expect(minutes).toBeLessThanOrEqual(60);
+    const token = lastToken("reset-password");
+    expect((await validate(token)).status).toBe(200);
+    test.identity.expireTokens();
+    expect((await validate(token)).status).toBe(400);
   });
 
   it("replaces the earlier link", async () => {
-    await addUser(test.database);
+    await addAccount(test);
     await askAndFinish({ email });
     const earlier = lastToken("reset-password");
     await askAndFinish({ email });
-    expect(lastToken("reset-password")).not.toBe(earlier);
-    expect(await test.database.select().from(emailTokens)).toMatchObject([
-      { tokenHash: hashToken(lastToken("reset-password")) },
-    ]);
+    expect((await validate(earlier)).status).toBe(400);
+    expect((await validate(lastToken("reset-password"))).status).toBe(200);
   });
 
   it("does not change the password or end the session", async () => {
-    const user = await addUser(test.database);
+    const user = await addAccount(test);
     await new DrizzleSessions(test.database).start(user.id, createSession());
     await askAndFinish({ email });
     expect(await test.database.select().from(users)).toEqual([user]);
@@ -91,11 +91,8 @@ describe("POST /api/v1/auth/forgot-password (e2e)", () => {
   });
 
   it("emails an unconfirmed user a new confirmation link, and changes nothing else", async () => {
-    const user = await addUser(test.database, { confirmedAt: null });
-    const { token: earlier, ...stored } = createEmailToken();
-    await test.database
-      .insert(emailTokens)
-      .values({ ...stored, userId: user.id, purpose: "confirm_account" });
+    const user = await addAccount(test, { isConfirmed: false });
+    const { token: earlier } = (await test.identity.createConfirmationToken(email))!;
 
     const response = await askAndFinish({ email });
     expect(response.status).toBe(202);
@@ -111,7 +108,7 @@ describe("POST /api/v1/auth/forgot-password (e2e)", () => {
   });
 
   it("gives an unknown email the same answer and sends nothing", async () => {
-    await addUser(test.database);
+    await addAccount(test);
     const known = await askAndFinish({ email });
     test.emails.reset();
     const unknown = await askAndFinish({ email: "bia@example.com" });
@@ -123,7 +120,7 @@ describe("POST /api/v1/auth/forgot-password (e2e)", () => {
   });
 
   it("answers without waiting for a slow email provider", async () => {
-    await addUser(test.database);
+    await addAccount(test);
     let isAccepted = false;
     const send = vi.spyOn(test.emails, "send").mockImplementationOnce(async () => {
       await vi.waitUntil(() => isAccepted, { timeout: 10_000 });
@@ -136,7 +133,7 @@ describe("POST /api/v1/auth/forgot-password (e2e)", () => {
   });
 
   it("stops the fourth request for one email, with or without an account", async () => {
-    await addUser(test.database);
+    await addAccount(test);
     for (const address of [email, "bia@example.com"]) {
       for (const ip of ["203.0.113.1", "203.0.113.2", "203.0.113.3"]) {
         // eslint-disable-next-line no-await-in-loop -- the order matters
@@ -155,7 +152,7 @@ describe("POST /api/v1/auth/forgot-password (e2e)", () => {
   });
 
   it("stops the eleventh request from one address, and allows new ones after an hour", async () => {
-    await addUser(test.database);
+    await addAccount(test);
     await test.database.insert(attempts).values(
       Array.from({ length: 10 }, (_, index) => ({
         kind: "forgot_password" as const,
@@ -172,7 +169,7 @@ describe("POST /api/v1/auth/forgot-password (e2e)", () => {
   });
 
   it("logs an email that could not be sent, and does not count the attempt", async () => {
-    await addUser(test.database);
+    await addAccount(test);
     test.emails.failNext();
     const response = await askAndFinish({ email });
     expect(response.status).toBe(202);
@@ -184,8 +181,18 @@ describe("POST /api/v1/auth/forgot-password (e2e)", () => {
     expect(test.emails.sent).toHaveLength(1);
   });
 
+  it("answers the same when accounts are unavailable, and does not count the attempt", async () => {
+    await addAccount(test);
+    test.identity.setDown(true);
+    const response = await askAndFinish({ email });
+    expect(response.status).toBe(202);
+    expect(response.body).toEqual(accepted);
+    expect(logged.join("\n")).toContain("Password reset email failed: AuthUnavailableError");
+    expect(await test.database.select().from(attempts)).toEqual([]);
+  });
+
   it("answers the same when the account cannot be looked up, and logs nothing sensitive", async () => {
-    await addUser(test.database);
+    await addAccount(test);
     await askAndFinish({ email });
     const token = lastToken("reset-password");
     await test.database.execute(sql`alter table app.users rename to hidden`);
@@ -196,7 +203,7 @@ describe("POST /api/v1/auth/forgot-password (e2e)", () => {
 
     const output = logged.join("\n");
     expect(output).toContain("Password reset email failed: Database query failed");
-    for (const secret of [email, token, hashToken(token)]) {
+    for (const secret of [email, token]) {
       expect(output).not.toContain(secret);
     }
     expect(await test.database.select().from(attempts)).toHaveLength(1);
@@ -219,7 +226,7 @@ describe("POST /api/v1/auth/forgot-password (e2e)", () => {
   });
 
   it("is refused from another site", async () => {
-    await addUser(test.database);
+    await addAccount(test);
     const response = await ask({ email }).set("origin", "http://evil.test");
     expect(response.status).toBe(403);
     await test.finishBackgroundTasks();

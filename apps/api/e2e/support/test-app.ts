@@ -5,7 +5,9 @@ import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { AppModule } from "../../src/app.module";
 import { configureApp } from "../../src/configure-app";
-import { loadConfig } from "../../src/modules/shared/config/config";
+import { IDENTITY_PROVIDER } from "../../src/modules/auth/application/ports";
+import type { FakeIdentityProvider } from "../../src/modules/auth/infrastructure/fake-identity-provider";
+import { type AppConfig, loadConfig } from "../../src/modules/shared/config/config";
 import { BackgroundTasks } from "../../src/modules/shared/background/background-tasks";
 import type { Database } from "../../src/modules/shared/database/database";
 import { EMAIL_PROVIDER } from "../../src/modules/shared/email/email-provider";
@@ -20,6 +22,7 @@ export interface TestApp {
   database: Database;
   emails: FakeEmailProvider;
   storage: FakeStorage;
+  identity: FakeIdentityProvider;
   /** Waits for work that continues after a response, such as sending an email. */
   finishBackgroundTasks: () => Promise<void>;
   close: () => Promise<void>;
@@ -38,7 +41,7 @@ export async function startTestApp({
   extraModules = [],
 }: TestAppOptions = {}): Promise<TestApp> {
   const connection = await createTestDatabase();
-  const config = loadConfig({
+  const settings = loadConfig({
     APP_ENV: "test",
     WEB_URL: "http://web.test",
     DATABASE_URL: "postgresql://unused.test/unused",
@@ -46,6 +49,8 @@ export async function startTestApp({
     TRUST_PROXY_HOPS: "1",
     ...environment,
   });
+  // Also with the settings of production, tests never call Supabase.
+  const config: AppConfig = { ...settings, supabase: { provider: "fake" } };
   const { imports = [], ...appModule } = AppModule.forRoot({ config, connection });
   const app = await NestFactory.create<NestExpressApplication>(
     { ...appModule, imports: [...imports, ...extraModules] },
@@ -59,6 +64,7 @@ export async function startTestApp({
     database: connection.database,
     emails: app.get<FakeEmailProvider>(EMAIL_PROVIDER),
     storage: app.get<FakeStorage>(StorageService),
+    identity: app.get<FakeIdentityProvider>(IDENTITY_PROVIDER, { strict: false }),
     finishBackgroundTasks: () => app.get(BackgroundTasks).finish(),
     close: () => app.close(),
   };

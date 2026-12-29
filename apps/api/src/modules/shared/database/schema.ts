@@ -6,46 +6,29 @@ import {
   pgSchema,
   text,
   timestamp,
-  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { authUsers } from "./supabase-auth-users";
 
 // Supabase's data API exposes only `public` and `graphql_public`, so these tables stay private.
 export const appSchema = pgSchema("app");
 
 const createdAt = timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 
+/** The profile of an account. Supabase Auth has its password and whether it is confirmed. */
 export const users = appSchema.table("users", {
-  id: uuid("id").primaryKey().defaultRandom(),
+  id: uuid("id")
+    .primaryKey()
+    .references(() => authUsers.id, { onDelete: "cascade" }),
   firstName: text("first_name").notNull(),
   lastName: text("last_name").notNull(),
   email: text("email").notNull().unique(),
-  passwordHash: text("password_hash").notNull(),
-  confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+  /** Increases at each reset, so that a sign-in with the old password cannot finish after it. */
+  passwordVersion: integer("password_version").notNull().default(0),
   createdAt,
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
-
-export const emailTokenPurpose = appSchema.enum("email_token_purpose", [
-  "confirm_account",
-  "reset_password",
-]);
-
-export const emailTokens = appSchema.table(
-  "email_tokens",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    purpose: emailTokenPurpose("purpose").notNull(),
-    tokenHash: text("token_hash").notNull().unique(),
-    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-    createdAt,
-  },
-  (table) => [unique("email_tokens_user_id_purpose_unique").on(table.userId, table.purpose)],
-);
 
 export const sessionEndReason = appSchema.enum("session_end_reason", [
   "replaced",

@@ -10,7 +10,7 @@ async function linkPath(request: APIRequestContext, email: string, page: string)
   const emails = (await response.json()) as { to: string; text: string }[];
   return emails
     .filter(({ to }) => to === email)
-    .map(({ text }) => new RegExp(`/auth/${page}\\?token=[\\w-]{43}`).exec(text)?.[0])
+    .map(({ text }) => new RegExp(`/auth/${page}\\?token=[0-9a-f]{56}`).exec(text)?.[0])
     .find((path) => path !== undefined);
 }
 
